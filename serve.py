@@ -39,7 +39,8 @@ from pathlib import Path
 import numpy as np
 import torch
 from fastapi import FastAPI, File, UploadFile, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from PIL import Image
 import matplotlib
 matplotlib.use("Agg")
@@ -49,7 +50,7 @@ from matplotlib.colors import ListedColormap
 import torch.nn as nn
 
 from checkpoint_utils import load_checkpoint_model
-from model import DualAxisGeoFormer, GeoFormerConfig
+from model import DualAxisGeoFormer, GeoFormerConfig, compute_flood_score
 
 CLASS_NAMES = ["background", "building", "road", "flooded"]
 CLASS_COLORS = ["#F4F6F1", "#B7C2B9", "#0B4A5C", "#1E7FA0"]
@@ -57,6 +58,7 @@ CLASS_COLORS = ["#F4F6F1", "#B7C2B9", "#0B4A5C", "#1E7FA0"]
 CHECKPOINT_PATH = os.environ.get("GEOFORMER_CHECKPOINT", "checkpoints/best.pt")
 IMAGE_SIZE = int(os.environ.get("GEOFORMER_IMAGE_SIZE", "128"))
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+FLOOD_WARNING_THRESHOLD = float(os.environ.get("FLOOD_WARNING_THRESHOLD", "5.0"))
 
 app = FastAPI(
     title="Dual-Axis GeoFormer Inference API",
@@ -64,6 +66,17 @@ app = FastAPI(
                  "See /health for model_status before trusting any prediction.",
     version="0.1.0",
 )
+
+# Serve the web UI static assets. The UI lives at the root "/" and talks to
+# /health and /predict on the same origin — no terminal needed.
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @app.get("/", response_class=HTMLResponse)
+    async def ui_root():
+        """Serve the single-page flood-detection UI."""
+        return (STATIC_DIR / "index.html").read_text(encoding="utf-8")
 
 _model: nn.Module | None = None
 _model_status = "not loaded"
@@ -133,6 +146,26 @@ async def predict(pre: UploadFile = File(...), post: UploadFile = File(...)):
     total = pred.size
     class_fractions = {CLASS_NAMES[c]: float((pred == c).sum()) / total for c in range(len(CLASS_NAMES))}
 
+    # Flood detection: compute flooded percentage and severity against the threshold.
+    flood_score = compute_flood_score(out["logits"])
+    flood_percentage = flood_score["flood_percentage"]
+    if flood_percentage >= FLOOD_WARNING_THRESHOLD:
+        if flood_percentage >= 50.0:
+            severity = "high"
+        elif flood_percentage >= 20.0:
+            severity = "medium"
+        else:
+            severity = "low"
+        flood_detected = True
+        warning = (
+            f"FLOOD WARNING: {flood_percentage}% of the area shows flood evidence "
+            f"(threshold: {FLOOD_WARNING_THRESHOLD}%, severity: {severity})."
+        )
+    else:
+        severity = "none"
+        flood_detected = False
+        warning = None
+
     fig, axes = plt.subplots(1, 3, figsize=(9, 3.2))
     axes[0].imshow(pre_img); axes[0].set_title("pre-event", fontsize=10)
     axes[1].imshow(post_img); axes[1].set_title("post-event", fontsize=10)
@@ -149,6 +182,10 @@ async def predict(pre: UploadFile = File(...), post: UploadFile = File(...)):
     return JSONResponse({
         "model_status": _model_status,
         "class_pixel_fractions": class_fractions,
+        "flood_detected": flood_detected,
+        "flood_percentage": flood_percentage,
+        "severity": severity,
+        "warning": warning,
         "overlay_png_base64": overlay_b64,
     })
 
