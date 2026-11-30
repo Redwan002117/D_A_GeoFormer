@@ -48,4 +48,6 @@ done:
 
 next:
 - authorize MCP servers via /mcps if their tools are wanted in-session
-- commit + push (Vercel Git deploy picks up the new code + Blob env var)
+- deploy: new code + Blob env var are live on https://geoformer.vercel.app
+  (verified /api/config storage=blob, held_out_tiles=2, artifact list populated,
+  production upload -> Blob -> local worker -> overlay -> processed row)

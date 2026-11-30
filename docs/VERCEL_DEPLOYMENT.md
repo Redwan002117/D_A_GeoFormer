@@ -56,23 +56,33 @@ project's main `requirements.txt`, which includes PyTorch and would blow
 past Vercel's function size limits for no reason, since
 `dashboard_server.py` itself never imports torch).
 
-## Why this split, not a different one
+## Uploads and object storage
 
-The alternative would be wiring uploads to real object storage (S3,
-Vercel Blob) so they *do* work on Vercel. That's a legitimate next step,
-just not one built here — it needs credentials this deployment doesn't
-have set up, and even with that fixed, actually *running inference* on
-an uploaded sample still needs PyTorch and the checkpoint file somewhere,
-which was never going to be a Vercel serverless function regardless of
-where the upload itself lands. The honest split is: Vercel for viewing
-your results from anywhere, your own machine (or `serve.py`'s Docker
-path, see `docs/DEPLOYMENT.md`) for anything that touches the model.
+Uploads from the deployed dashboard go to **Vercel Blob** (a public store
+connected to the project with `vercel storage connect <store>`). Sample
+pairs land under `samples/`, result overlays next to them, and training
+artifacts under `runs/<run-name>/`. The database stores the Blob URLs
+directly (`samples.storage = 'blob'`), so the UI renders them without a
+local filesystem.
+
+Without a Blob store configured the code falls back to
+`dashboard/sample_uploads/`, which only works when the dashboard runs
+locally.
+
+**Inference still does not run on Vercel**: that needs PyTorch and the
+checkpoint, which would blow past the function size limit. A sample
+uploaded from the deployment is stored and left `pending`; run
+`python dashboard/process_samples.py` on the training machine to pick it
+up from Blob, run inference, upload the overlay, and mark the row
+`processed`. The honest split is: Vercel for viewing results and
+accepting uploads from anywhere, the training machine for anything that
+touches the model.
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
 | Dataset tab shows an error | Run `python db/sync_dataset_tiles.py` locally, pointed at the same `DATABASE_URL` |
-| Upload form doesn't appear | Expected on Vercel — check `/api/config` returns `{"uploads_enabled": false}` |
+| Upload form doesn't appear | Check `/api/config` returns `uploads_enabled: true`; if `storage` is `local` on Vercel, connect a Blob store (`vercel storage connect <store>`) so `BLOB_READ_WRITE_TOKEN` exists |
 | 500 error on any `/api/*` route | Check `DATABASE_URL` is set in Vercel's project settings and that your Neon project allows connections from Vercel's IP ranges (Neon's default settings allow this) |
 | Deployment fails to build | Make sure `api/requirements.txt` exists and doesn't accidentally include the project root's full `requirements.txt` (with PyTorch) |
