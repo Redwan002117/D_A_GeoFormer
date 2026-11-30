@@ -25,6 +25,11 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 ENV_PATH = BASE_DIR / ".env"
+# `vercel env pull` writes development variables (BLOB_READ_WRITE_TOKEN and
+# the Neon integration's DATABASE_URL) to .env.local. Read it first so local
+# code sees the same storage/database wiring the deployed function does.
+ENV_LOCAL_PATH = BASE_DIR / ".env.local"
+_ENV_FILES = (ENV_LOCAL_PATH, ENV_PATH)
 
 
 def _decode(raw: bytes) -> str:
@@ -41,13 +46,25 @@ def _decode(raw: bytes) -> str:
 
 
 def read_dotenv(key: str, default: str | None = None) -> str | None:
-    """Return ``key`` from ``BASE_DIR/.env``, or ``default`` if absent."""
-    if not ENV_PATH.is_file():
-        return default
+    """Return ``key`` from ``.env.local`` or ``.env``, or ``default`` if absent.
+
+    ``.env.local`` (Vercel's own dev-variable file) wins over ``.env``, the
+    same precedence Vercel's tooling uses.
+    """
+    for env_path in _ENV_FILES:
+        value = _read_dotenv_file(env_path, key)
+        if value is not None:
+            return value
+    return default
+
+
+def _read_dotenv_file(env_path: Path, key: str) -> str | None:
+    if not env_path.is_file():
+        return None
     try:
-        text = _decode(ENV_PATH.read_bytes())
+        text = _decode(env_path.read_bytes())
     except OSError:
-        return default
+        return None
     for raw_line in text.splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
@@ -60,8 +77,8 @@ def read_dotenv(key: str, default: str | None = None) -> str | None:
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
             value = value[1:-1]
-        return value or default
-    return default
+        return value or None
+    return None
 
 
 def get_env(key: str, default: str | None = None) -> str | None:

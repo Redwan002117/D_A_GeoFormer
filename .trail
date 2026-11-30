@@ -20,8 +20,32 @@ done:
 - verified: /api/config /api/runs /api/stats/best /api/dataset /api/samples all 200
 - tests: 107 passed
 
+## 2026-11-30 — live-data UI + object storage
+
+done:
+- removed last hardcoded UI metric: held-out tile count (was `const total = 87`)
+  now comes from /api/dataset (md5 split computed in sync_dataset_tiles.py);
+  coverage chart label follows it
+- dataset_tiles.split populated (24 tiles -> 2 held out), /api/dataset returns
+  held_out_tiles; dataset "About" copy no longer claims AOIs that aren't there
+- Vercel Blob: created public store `geoformer-artifacts`, connected to
+  prod/preview/dev with a read-write token; verified upload/download/delete
+- db/storage.py (stdlib REST client): upload/download/delete Blob objects
+- sample uploads + overlays now go to Blob (samples/...) and the DB stores URLs;
+  works from the deployed function, which queues inference for the worker
+- dashboard/process_samples.py downloads Blob samples, runs inference, uploads
+  the overlay and updates the row
+- /api/config now reports storage backend + inference availability; UI explains
+  queued processing instead of hiding the form
+- new artifacts table + /api/artifacts + Dataset-tab "Stored artifacts" list
+- db/upload_artifacts.py uploads best.pt/last.pt/CSV/plots (optional epoch_*.pt);
+  train.py --upload-artifacts runs it at the end
+- uploaded existing best.pt (295 MB), last.pt (295 MB), training_log.csv
+- pinned local DB back to the production-primary Neon branch (.env) because the
+  dev branch pulled by `vercel env pull` is not what production reads
+- tests: 107 passed; all endpoints 200; real sample processed end-to-end
+  (pre/post -> Blob -> inference -> overlay in Blob -> DB row)
+
 next:
-- user authorizes MCP servers via /mcps (vercel, neon, github)
-- use Neon MCP to run schema/sync operations and verify row counts
-- use Vercel MCP (or CLI) to link/deploy and set DATABASE_URL
-- commit + push to origin/main
+- authorize MCP servers via /mcps if their tools are wanted in-session
+- commit + push (Vercel Git deploy picks up the new code + Blob env var)

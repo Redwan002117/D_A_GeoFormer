@@ -15,12 +15,14 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
 
 from dashboard.inference import run_inference  # noqa: E402
+from db import storage  # noqa: E402
 from db.db_logger import _load_database_url  # noqa: E402
 
 import psycopg2  # noqa: E402
@@ -45,23 +47,43 @@ def main():
     for row in pending:
         sample_id = row["id"]
         try:
-            pre_path = BASE_DIR / row["pre_filename"]
-            post_path = BASE_DIR / row["post_filename"]
-            result, png_bytes = run_inference(pre_path, post_path, args.checkpoint, args.image_size)
+            # Samples submitted from the Vercel deployment live in Blob, not
+            # on this machine's disk. Download them to a temp dir for
+            # inference; local rows keep using their relative paths.
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                if storage.is_blob_url(row["pre_filename"]):
+                    pre_path = storage.download_to(row["pre_filename"], Path(tmp_dir) / "pre.img")
+                    post_path = storage.download_to(row["post_filename"], Path(tmp_dir) / "post.img")
+                else:
+                    pre_path = BASE_DIR / row["pre_filename"]
+                    post_path = BASE_DIR / row["post_filename"]
 
-            sample_uuid = Path(row["pre_filename"]).stem.split("_pre_")[0]
-            overlay_path = pre_path.parent / f"{sample_uuid}_overlay.png"
-            overlay_path.write_bytes(png_bytes)
+                result, png_bytes = run_inference(pre_path, post_path, args.checkpoint, args.image_size)
+
+                sample_uuid = Path(str(row["pre_filename"]).split("/")[-1]).stem.split("_pre_")[0]
+                overlay_name = f"{sample_uuid}_overlay.png"
+                # Upload the overlay to Blob whenever it is configured, so the
+                # result image stays reachable from the deployed dashboard.
+                # Otherwise fall back to the local uploads directory.
+                if storage.blob_enabled():
+                    result_image = storage.upload_bytes(
+                        png_bytes, f"samples/{overlay_name}", content_type="image/png"
+                    )
+                else:
+                    overlay_path = BASE_DIR / "dashboard" / "sample_uploads" / overlay_name
+                    overlay_path.parent.mkdir(parents=True, exist_ok=True)
+                    overlay_path.write_bytes(png_bytes)
+                    result_image = str(overlay_path.relative_to(BASE_DIR))
 
             write_cur = conn.cursor()
             write_cur.execute(
                 """
                 UPDATE samples
                 SET status = 'processed', checkpoint_used = %s, result_json = %s,
-                    result_image = %s, processed_at = now()
+                    result_image = %s, error_message = NULL, processed_at = now()
                 WHERE id = %s
                 """,
-                (str(args.checkpoint), json.dumps(result), str(overlay_path.relative_to(BASE_DIR)), sample_id),
+                (str(args.checkpoint), json.dumps(result), result_image, sample_id),
             )
             conn.commit()
             print(f"sample {sample_id}: {result['predicted_classes_present']}")

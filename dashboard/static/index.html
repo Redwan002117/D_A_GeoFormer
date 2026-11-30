@@ -418,11 +418,17 @@
         <div class="card-head"><h2>About this dataset</h2></div>
         <p class="desc" style="margin-bottom:0">
           Real, publicly-labeled SpaceNet-8 tiles pulled directly from the public
-          <code>spacenet-dataset</code> S3 bucket — no AWS credentials needed. Covers two real flood
-          events (a 2021 Germany flood, and Hurricane Ida's effects in Louisiana). A third region
-          (Louisiana-West) exists in the same bucket but ships imagery only — SpaceNet never released
-          public labels for it; it's their own blind competition test set.
+          <code>spacenet-dataset</code> S3 bucket &mdash; no AWS credentials needed.
+          Every number on this tab is read live from Postgres
+          (<code>dataset_tiles</code>), including the held-out validation count, which uses
+          the same tile-hash split as <code>SpaceNet8Dataset.split()</code>.
         </p>
+      </div>
+    </div>
+    <div class="grid">
+      <div class="card wide">
+        <div class="card-head"><h2>Stored artifacts <span class="dim">checkpoints, logs and plots in object storage</span></h2><span class="dim" id="artifactsCount"></span></div>
+        <div id="artifactsList"><div class="note">loading&hellip;</div></div>
       </div>
     </div>
   </section>
@@ -434,10 +440,7 @@
         <h2>Submit new sample <span class="dim">live detection</span></h2>
         <p class="desc">Upload a pre-event / post-event image pair. Inference runs immediately against
           the current best checkpoint &mdash; no manual step, the result appears below the form.</p>
-        <div id="uploadsDisabledNote" class="note" hidden>
-          Uploads aren't available on this deployment (no persistent storage here) &mdash;
-          run the dashboard locally to submit new samples. See <code>docs/VERCEL_DEPLOYMENT.md</code>.
-        </div>
+        <div id="uploadsDisabledNote" class="note" hidden></div>
         <form id="sampleForm">
           <div class="dropzone"><label>Pre-event image <input type="file" name="pre" accept="image/*" required></label></div>
           <div class="dropzone"><label>Post-event image <input type="file" name="post" accept="image/*" required></label></div>
@@ -489,8 +492,8 @@
 
         <div class="cmd-group">
           <div class="cmd-group-title">3 · Train</div>
-          <div class="cmd-label">Train with automatic checkpoint saving (best.pt / last.pt / epoch_N.pt)</div>
-          <div class="cmd-line"><code>python train.py --data-dir real_sn8_dataset --image-size 256 --epochs 10 --batch-size 2 --lr 2e-4</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">Train and push checkpoints/logs to object storage when the run ends</div>
+          <div class="cmd-line"><code>python train.py --data-dir real_sn8_dataset --image-size 256 --epochs 10 --batch-size 2 --lr 2e-4 --upload-artifacts</code><button class="cmd-copy" type="button">Copy</button></div>
           <div class="cmd-label">Resume from the last checkpoint</div>
           <div class="cmd-line"><code>python train.py --data-dir real_sn8_dataset --resume checkpoints/last.pt</code><button class="cmd-copy" type="button">Copy</button></div>
           <div class="cmd-note">Training also writes epoch rows to Neon when DATABASE_URL is reachable (CSV remains the source of truth).</div>
@@ -524,7 +527,18 @@
         </div>
 
         <div class="cmd-group">
-          <div class="cmd-group-title">7 · Git + Vercel</div>
+          <div class="cmd-group-title">7 · Object storage (Vercel Blob)</div>
+          <div class="cmd-label">Connect the Blob store once and pull its token locally</div>
+          <div class="cmd-line"><code>vercel storage connect geoformer-artifacts --auth token --add-rw-token; vercel env pull .env.local</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">Upload existing checkpoints, logs and plots</div>
+          <div class="cmd-line"><code>python db/upload_artifacts.py --all-checkpoints</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">Process samples uploaded from the deployed dashboard (Blob → inference → Blob)</div>
+          <div class="cmd-line"><code>python dashboard/process_samples.py</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-note">Sample pairs and result overlays go to Blob under samples/; run artifacts under runs/&lt;run-name&gt;/. When no token is set, uploads fall back to dashboard/sample_uploads/.</div>
+        </div>
+
+        <div class="cmd-group">
+          <div class="cmd-group-title">8 · Git + Vercel</div>
           <div class="cmd-label">Commit and push to the GitHub remote</div>
           <div class="cmd-line"><code>git add -A; git commit -m "Configure Neon + Vercel deployment"; git push origin main</code><button class="cmd-copy" type="button">Copy</button></div>
           <div class="cmd-label">Install the Vercel CLI once, then sign in</div>
@@ -575,6 +589,7 @@ document.getElementById('tabNav').addEventListener('click', e => {
   // tab it's already seen.
   target.classList.remove('tab-enter'); void target.offsetWidth; target.classList.add('tab-enter');
   if (btn.dataset.tab === 'analytics') renderAnalytics();
+  if (btn.dataset.tab === 'dataset') { loadDataset(); loadArtifacts(); }
 });
 
 /* ---------------- cheatsheet copy buttons ---------------- */
@@ -786,10 +801,13 @@ async function loadRunCharts(runId, runName, notes) {
     { min: 0, max: 1, fmt: v => v.toFixed(2), yLabel: 'F1 score' });
   drawLineChart('lossChart', 'lossTooltip', 'lossLegendRow', rows, LOSS_SERIES,
     { min: 0, max: null, fmt: v => v.toFixed(2), yLabel: 'Loss' });
-  const total = 87; // held-out set size (SpaceNet8Dataset.split()'s val fraction of 801 tiles)
+  const ds = await getDataset();
+  const measuredMax = Math.max(1, ...rows.map(r => Math.max(
+    r.pred_images_building ?? 0, r.pred_images_road ?? 0, r.pred_images_flooded ?? 0)));
+  const total = Number(ds && ds.held_out_tiles) || measuredMax;
   const covSeries = CLASS_SERIES.map(s => ({ key: s.cov, color: s.color, label: s.label }));
   drawLineChart('covChart', 'covTooltip', 'covLegendRow', rows, covSeries,
-    { min: 0, max: total, fmt: v => Math.round(v), yLabel: 'Images predicted (of 87)' });
+    { min: 0, max: total, fmt: v => Math.round(v), yLabel: `Images predicted (of ${total})` });
 }
 
 /* Generic line chart: rows + series[{key,color,label}] + yDomain{min,max,fmt} */
@@ -964,22 +982,71 @@ function renderCollapseTable() {
 }
 
 /* ---------------- Dataset tab ---------------- */
+let datasetInfo = null;
+let datasetPromise = null;
+
+async function getDataset() {
+  if (datasetInfo) return datasetInfo;
+  if (!datasetPromise) {
+    datasetPromise = fetchJSON('/api/dataset')
+      .then(d => (datasetInfo = d))
+      .catch(() => (datasetInfo = {}));
+  }
+  return datasetPromise;
+}
+
+function fmtBytes(n) {
+  if (n === null || n === undefined) return '&mdash;';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0, v = Number(n);
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i += 1; }
+  return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
 async function loadDataset() {
+  const d = await getDataset();
+  if (!d || d.total_tiles === undefined) {
+    document.getElementById('datasetStats').innerHTML = '<span style="color:var(--text-faint)">Dataset stats unavailable.</span>';
+    return;
+  }
+  document.getElementById('statTiles').textContent = d.total_tiles;
+  const max = Math.max(1, ...Object.values(d.by_aoi));
+  const rows = Object.entries(d.by_aoi)
+    .sort((a, b) => b[1] - a[1])
+    .map(([aoi, n]) => `
+      <div class="aoi-row">
+        <div class="aoi-name" title="${esc(aoi)}">${esc(aoi)}</div>
+        <div class="aoi-bar-track"><div class="aoi-bar-fill" style="width:${(n / max * 100).toFixed(1)}%"></div></div>
+        <div class="aoi-count">${n}</div>
+      </div>`).join('');
+  const held = (d.held_out_tiles === null || d.held_out_tiles === undefined) ? '&mdash;' : d.held_out_tiles;
+  document.getElementById('datasetStats').innerHTML = rows + `
+    <div class="note" style="margin-top:12px">
+      ${d.total_tiles} tiles total &middot; <b style="color:var(--text)">${held}</b> held out for validation
+      &middot; source: ${esc(d.source || 'unknown')}
+    </div>`;
+}
+
+async function loadArtifacts() {
+  const list = document.getElementById('artifactsList');
   try {
-    const d = await fetchJSON('/api/dataset');
-    document.getElementById('statTiles').textContent = d.total_tiles;
-    const max = Math.max(...Object.values(d.by_aoi));
-    const rows = Object.entries(d.by_aoi)
-      .sort((a, b) => b[1] - a[1])
-      .map(([aoi, n]) => `
-        <div class="aoi-row">
-          <div class="aoi-name" title="${esc(aoi)}">${esc(aoi)}</div>
-          <div class="aoi-bar-track"><div class="aoi-bar-fill" style="width:${(n / max * 100).toFixed(1)}%"></div></div>
-          <div class="aoi-count">${n}</div>
-        </div>`).join('');
-    document.getElementById('datasetStats').innerHTML = rows;
+    const rows = await fetchJSON('/api/artifacts');
+    document.getElementById('artifactsCount').textContent = rows.length ? `${rows.length}` : '';
+    if (!rows.length) {
+      list.innerHTML = '<div class="note">Nothing uploaded yet. Save a run with <code>python db/upload_artifacts.py</code> (or <code>train.py --upload-artifacts</code>).</div>';
+      return;
+    }
+    list.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>File</th><th>Kind</th><th>Size</th><th>Run</th><th>Stored</th></tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <td><a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(r.filename)}</a></td>
+        <td><span class="pill">${esc(r.kind)}</span></td>
+        <td>${fmtBytes(r.size_bytes)}</td>
+        <td title="${esc(r.run_name || '')}">${esc(r.run_name || '&mdash;')}</td>
+        <td>${r.created_at ? new Date(r.created_at).toLocaleString() : ''}</td>
+      </tr>`).join('')}</tbody></table></div>`;
   } catch (e) {
-    document.getElementById('datasetStats').innerHTML = '<span style="color:var(--text-faint)">Dataset index not found locally.</span>';
+    list.innerHTML = '<div class="note" style="color:var(--text-faint)">Artifact listing unavailable.</div>';
   }
 }
 
@@ -1052,9 +1119,17 @@ window.addEventListener('resize', () => {
 async function loadConfig() {
   try {
     const cfg = await fetchJSON('/api/config');
+    const note = document.getElementById('uploadsDisabledNote');
     if (!cfg.uploads_enabled) {
       document.getElementById('sampleForm').hidden = true;
-      document.getElementById('uploadsDisabledNote').hidden = false;
+      note.hidden = false;
+      note.innerHTML = "Uploads aren't available on this deployment (no object storage configured). " +
+        'Connect a Vercel Blob store, or run the dashboard locally to submit new samples.';
+    } else if (!cfg.inference_enabled) {
+      note.hidden = false;
+      note.innerHTML = `Uploads are stored in <b>${esc(cfg.storage)}</b> storage and processed by ` +
+        '<code>python dashboard/process_samples.py</code> on the training machine &mdash; ' +
+        'the deployed function has no PyTorch/checkpoint, so inference is queued rather than run here.';
     }
     if (!cfg.test_status_enabled) {
       document.getElementById('runTestsBtn').disabled = true;
