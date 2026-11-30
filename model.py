@@ -532,6 +532,45 @@ class DualAxisGeoFormer(nn.Module):
         return sum(p.numel() for p in self.parameters())
 
 
+# --------------------------------------------------------------------------
+# Flood detection helper
+# --------------------------------------------------------------------------
+
+def compute_flood_score(logits: torch.Tensor) -> dict:
+    """
+    Compute flood detection metrics from model logits.
+
+    Args:
+        logits: (B, C, H, W) or (C, H, W) tensor of raw class logits.
+                Class 3 (index 3) is "flooded".
+
+    Returns:
+        dict with:
+            - flood_percentage: float, percent of pixels predicted as flooded
+            - flood_pixel_count: int
+            - total_pixel_count: int
+            - class_fractions: dict mapping class name -> fraction (0..1)
+    """
+    if logits.dim() == 3:
+        logits = logits.unsqueeze(0)  # (C, H, W) -> (1, C, H, W)
+    pred = logits.argmax(dim=1)  # (B, H, W) class indices
+    total = pred.numel()
+    flood_count = int((pred == 3).sum().item())  # class index 3 = flooded
+    flood_percentage = (flood_count / total * 100.0) if total > 0 else 0.0
+
+    class_fractions = {}
+    class_names = ["background", "building", "road", "flooded"]
+    for c in range(logits.size(1)):
+        class_fractions[class_names[c]] = float((pred == c).sum().item()) / total if total > 0 else 0.0
+
+    return {
+        "flood_percentage": round(flood_percentage, 4),
+        "flood_pixel_count": flood_count,
+        "total_pixel_count": total,
+        "class_fractions": {k: round(v, 6) for k, v in class_fractions.items()},
+    }
+
+
 if __name__ == "__main__":
     cfg = GeoFormerConfig()
     model = DualAxisGeoFormer(cfg)

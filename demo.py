@@ -41,7 +41,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap
 
 from checkpoint_utils import load_checkpoint_model
-from model import DualAxisGeoFormer, GeoFormerConfig
+from model import DualAxisGeoFormer, GeoFormerConfig, compute_flood_score
 from postprocess import bridge_road_gaps
 
 IMG_SIZE = 128  # matches train.py's default --image-size
@@ -157,6 +157,22 @@ def main():
     saliency = out["grid_saliency"][0].numpy()  # small resolution, e.g. 16x16
     print(f"  logits shape: {tuple(out['logits'].shape)}  (batch, classes, H, W)")
     print(f"  grid saliency shape: {saliency.shape}  (full-image attention, one layer)")
+
+    # Auto flood detection: warn if flooded pixels cross the threshold.
+    flood_score = compute_flood_score(out["logits"])
+    flood_pct = flood_score["flood_percentage"]
+    if flood_pct >= 50.0:
+        severity = "HIGH"
+    elif flood_pct >= 20.0:
+        severity = "MEDIUM"
+    elif flood_pct >= 5.0:
+        severity = "LOW"
+    else:
+        severity = "none"
+    if severity != "none":
+        print(f"  FLOOD WARNING ({severity}): {flood_pct}% of pixels predicted as flooded.")
+    else:
+        print(f"  No significant flooding detected ({flood_pct}% flooded).")
 
     pred_classes = logits.argmax(dim=0).numpy()
 

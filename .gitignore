@@ -19,3 +19,7 @@ real_sn8_dataset_full/
 # Dashboard: DB credentials and user-submitted images never get committed
 .env
 dashboard/sample_uploads/
+
+# Generated outputs (never commit)
+*.png
+flood_alerts.log
