@@ -494,9 +494,11 @@
           <div class="cmd-group-title">3 · Train</div>
           <div class="cmd-label">Train and push checkpoints/logs to object storage when the run ends</div>
           <div class="cmd-line"><code>python train.py --data-dir real_sn8_dataset --image-size 256 --epochs 10 --batch-size 2 --lr 2e-4 --upload-artifacts</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">GPU run: mixed precision + larger effective batch (Colab/Kaggle/RunPod)</div>
+          <div class="cmd-line"><code>python train.py --data-dir real_sn8_dataset_full --image-size 256 --batch-size 16 --grad-accum 2 --amp --epochs 200 --lr 5e-4 --tversky-alpha 0.15 --tversky-beta 0.85 --oversample-rare-classes --class-weights "1,2,2,4" --checkpoint-metric min_f1 --augment --freeze-backbone-epochs 3 --separate-flood-head --pretrained-backbone efficientnet_b0 --upload-artifacts</code><button class="cmd-copy" type="button">Copy</button></div>
           <div class="cmd-label">Resume from the last checkpoint</div>
           <div class="cmd-line"><code>python train.py --data-dir real_sn8_dataset --resume checkpoints/last.pt</code><button class="cmd-copy" type="button">Copy</button></div>
-          <div class="cmd-note">Training also writes epoch rows to Neon when DATABASE_URL is reachable (CSV remains the source of truth).</div>
+          <div class="cmd-note">Training runs on a GPU/CPU machine, never on Vercel; see docs/TRAINING_COMPUTE.md. Epoch rows also go to Neon when DATABASE_URL is reachable (CSV remains the source of truth).</div>
         </div>
 
         <div class="cmd-group">

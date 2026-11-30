@@ -275,10 +275,12 @@ def build_dataloaders(args) -> tuple[DataLoader, DataLoader]:
             print(f"Oversampling rare classes: {n_building}/{len(train_idx)} train tiles "
                   f"contain building/flooded pixels and are drawn more often per epoch")
             train_loader = DataLoader(train_ds, batch_size=args.batch_size, sampler=sampler,
-                                       num_workers=args.num_workers, persistent_workers=args.num_workers > 0)
+                                       num_workers=args.num_workers, persistent_workers=args.num_workers > 0,
+                                       pin_memory=torch.cuda.is_available())
         else:
             train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True,
-                                       num_workers=args.num_workers, persistent_workers=args.num_workers > 0)
+                                       num_workers=args.num_workers, persistent_workers=args.num_workers > 0,
+                                       pin_memory=torch.cuda.is_available())
     else:
         train_ds = SyntheticFloodDataset(length=args.synthetic_train_size, image_size=args.image_size, base_seed=0)
         val_ds = SyntheticFloodDataset(length=args.synthetic_val_size, image_size=args.image_size, base_seed=100_000)
@@ -289,7 +291,8 @@ def build_dataloaders(args) -> tuple[DataLoader, DataLoader]:
 
     val_loader = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False,
                              num_workers=args.num_workers if args.data_dir else 0,
-                             persistent_workers=(args.num_workers > 0) if args.data_dir else False)
+                             persistent_workers=(args.num_workers > 0) if args.data_dir else False,
+                             pin_memory=torch.cuda.is_available())
     return train_loader, val_loader
 
 
@@ -301,6 +304,15 @@ def main():
     p.add_argument("--image-size", type=int, default=128)
     p.add_argument("--epochs", type=int, default=8)
     p.add_argument("--batch-size", type=int, default=4)
+    p.add_argument("--grad-accum", type=int, default=1,
+                    help="Accumulate gradients over N micro-batches before each optimizer step "
+                         "(effective batch = --batch-size * N). Costs no extra memory and lets a "
+                         "small-VRAM GPU keep the same effective batch size as a big one.")
+    p.add_argument("--amp", action="store_true",
+                    help="CUDA automatic mixed precision (fp16): roughly 2x faster and ~40%% less "
+                         "GPU memory, letting you raise --batch-size / --image-size or use a bigger "
+                         "backbone in the same wall-clock. Ignored on CPU (stays fp32); resuming a "
+                         "run with/without it is fine.")
     p.add_argument("--lr", type=float, default=1e-3)
     p.add_argument("--tversky-alpha", type=float, default=0.3)
     p.add_argument("--tversky-beta", type=float, default=0.7)
@@ -541,6 +553,24 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Device: {device}" + ("" if device.type == "cuda" else "  (CPU -- keep --image-size / --epochs modest)"))
 
+    if args.grad_accum < 1:
+        raise SystemExit(f"--grad-accum must be >= 1, got {args.grad_accum}")
+    amp_enabled = bool(args.amp and device.type == "cuda")
+    if args.amp and not amp_enabled:
+        print("--amp ignored: no CUDA device available (CPU training stays fp32)")
+    scaler = None
+    if amp_enabled:
+        try:
+            # torch>=2.3 spelling; the device-typed form also silences the
+            # "torch.cuda.amp.GradScaler is deprecated" warning on newer torch.
+            scaler = torch.amp.GradScaler("cuda", enabled=True)
+        except (AttributeError, TypeError):  # torch 2.0-2.2
+            scaler = torch.cuda.amp.GradScaler(enabled=True)
+        print(f"AMP: fp16 mixed precision ON (CUDA)  grad_accum={args.grad_accum}")
+    elif args.grad_accum > 1:
+        print(f"Gradient accumulation: {args.grad_accum} micro-batches "
+              f"(effective batch {args.batch_size * args.grad_accum})")
+
     train_loader, val_loader = build_dataloaders(args)
     print(f"Train samples: {len(train_loader.dataset)}  Val samples: {len(val_loader.dataset)}"
           + ("" if args.data_dir else "  [SYNTHETIC -- pipeline validation, not real SpaceNet-8 data]"))
@@ -648,6 +678,11 @@ def main():
             )
         model.load_state_dict(ckpt["model_state"])
         optimizer.load_state_dict(ckpt["optimizer_state"])
+        # AMP's loss-scale is an optimizer-adjacent piece of state: restoring
+        # it avoids re-discovering the right scale (usually a handful of
+        # skipped steps) after every resume. Older checkpoints predate it.
+        if scaler is not None and ckpt.get("scaler_state") is not None:
+            scaler.load_state_dict(ckpt["scaler_state"])
         if args.reinit_flood_head:
             if not args.separate_flood_head or not hasattr(model, "flood_head"):
                 raise SystemExit("--reinit-flood-head needs --separate-flood-head "
@@ -766,15 +801,36 @@ def main():
                 print(f"Backbone {'frozen' if should_freeze else 'unfrozen'} (epoch {epoch + 1})")
             model.encoder.set_backbone_frozen(should_freeze)
         train_loss_sum, n_batches = 0.0, 0
-        for pre, post, mask in train_loader:
+        # --grad-accum: gradients accumulate across this many micro-batches,
+        # then one optimizer step applies their average. Same effective batch
+        # as a GPU that could actually hold batch_size*grad_accum, with no
+        # additional memory. When grad_accum == 1 this is the old loop.
+        optimizer.zero_grad(set_to_none=True)
+        n_train_batches = len(train_loader)
+        for batch_idx, (pre, post, mask) in enumerate(train_loader):
             pre, post, mask = pre.to(device), post.to(device), mask.to(device)
-            optimizer.zero_grad()
-            out = model(pre, post)
-            loss = compute_loss(out, mask)
-            loss.backward()
-            optimizer.step()
-            if ema_state is not None:
-                ema_update(ema_state, model, args.ema_momentum)
+            with torch.autocast(device_type=device.type, enabled=amp_enabled):
+                out = model(pre, post)
+                loss = compute_loss(out, mask)
+            # Divide before backward so N micro-batches AVERAGE their
+            # gradients instead of summing them (a bigger batch, not a
+            # bigger learning rate).
+            scaled_loss = loss / args.grad_accum
+            if scaler is not None:
+                scaler.scale(scaled_loss).backward()
+            else:
+                scaled_loss.backward()
+            at_boundary = ((batch_idx + 1) % args.grad_accum == 0
+                           or batch_idx + 1 == n_train_batches)
+            if at_boundary:
+                if scaler is not None:
+                    scaler.step(optimizer)
+                    scaler.update()
+                else:
+                    optimizer.step()
+                optimizer.zero_grad(set_to_none=True)
+                if ema_state is not None:
+                    ema_update(ema_state, model, args.ema_momentum)
             train_loss_sum += loss.item()
             n_batches += 1
         scheduler.step()
@@ -794,7 +850,7 @@ def main():
         model.eval()
         val_loss_sum, n_val_batches = 0.0, 0
         acc = ConfusionAccumulator(NUM_CLASSES)
-        with torch.no_grad():
+        with torch.no_grad(), torch.autocast(device_type=device.type, enabled=amp_enabled):
             for pre, post, mask in val_loader:
                 pre, post, mask = pre.to(device), post.to(device), mask.to(device)
                 out = model(pre, post)
@@ -875,6 +931,10 @@ def main():
             # only" regardless of what checkpoint was actually passed in).
             "data_source": args.data_dir if args.data_dir else "synthetic",
             "ema_state": ema_state, "ema_momentum": args.ema_momentum,
+            # AMP loss-scale state (None when training in fp32). Older
+            # checkpoints predate this key; resume treats a missing value as
+            # "start the scale fresh".
+            "scaler_state": scaler.state_dict() if scaler is not None else None,
             # This run's own log-csv name -- lets a FUTURE --resume from
             # this checkpoint record accurate lineage (parent_run_id) in
             # Postgres, so the dashboard can show a resumed run's full

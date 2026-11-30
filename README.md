@@ -312,6 +312,9 @@ Key flags:
 - `--lr` — learning rate
 - `--checkpoint-metric` — `val_loss` (default), `mean_f1`, or `min_f1` (strictest against class collapse)
 - `--class-weights` — per-class loss weights, e.g. `1,3,1,5` for background,building,road,flooded
+- `--amp` — CUDA mixed precision (fp16), ~2x faster and ~40% less GPU memory
+- `--grad-accum N` — accumulate N micro-batches per optimizer step (effective batch = `--batch-size * N`)
+- `--upload-artifacts` — upload `best.pt`/`last.pt`, the CSV log and plots to Vercel Blob after training
 
 Outputs: `checkpoints/best.pt`, `checkpoints/last.pt`, `training_log.csv`.
 
@@ -338,6 +341,12 @@ This produces `real_sn8_dataset/` with `pre/`, `post/`, `mask/` folders and `ind
 ```bash
 python train.py --data-dir real_sn8_dataset --image-size 256 --epochs 60 --batch-size 2 --lr 2e-4
 ```
+
+On a CUDA GPU add `--amp` (mixed precision, ~2x faster) and use `--grad-accum`
+to reach a larger effective batch without more VRAM. Training does **not** run
+on Vercel — see [docs/TRAINING_COMPUTE.md](docs/TRAINING_COMPUTE.md) for
+measured CPU timings, free/cheap GPU options, the full 801-tile recipe, and
+the highest-return accuracy levers.
 
 ### Step 3 — Evaluate
 

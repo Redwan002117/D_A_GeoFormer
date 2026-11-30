@@ -51,3 +51,21 @@ next:
 - deploy: new code + Blob env var are live on https://geoformer.vercel.app
   (verified /api/config storage=blob, held_out_tiles=2, artifact list populated,
   production upload -> Blob -> local worker -> overlay -> processed row)
+
+## 2026-11-30 — training compute + speedups
+
+done:
+- Vercel stays serving-only; training guidance documented in
+  docs/TRAINING_COMPUTE.md with measured CPU numbers (24.5M params, ~1.4s/step
+  at bs2/128 on the i5-6500: ~17s/epoch on 24 tiles, ~9.5 min/epoch on 801)
+- train.py: --amp (CUDA fp16 autocast + GradScaler, scaler state in checkpoints,
+  CPU no-op) and --grad-accum N (averaged micro-batches, tail-safe)
+- pin_memory enabled on CUDA dataloaders
+- Colab notebook: --amp on both models, --upload-artifacts + Blob-token cell,
+  download cell now a fallback
+- README key flags + link; tests 107 passed; smoke-ran 1 epoch with
+  --grad-accum 2 --amp (ignored on CPU) successfully
+
+next:
+- run the Colab/Kaggle recipe on all 801 tiles, then upload the checkpoint and
+  process pending samples
