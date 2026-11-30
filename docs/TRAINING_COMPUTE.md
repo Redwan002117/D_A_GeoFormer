@@ -48,6 +48,60 @@ A single consumer GPU with 8–16 GB VRAM is enough here: at 256 px, batch 16
 fits comfortably with AMP, and you can push to `tf_efficientnet_b3` if there
 is headroom.
 
+## 2b. One-command worker (`geoformer`)
+
+`pyproject.toml` ships a small operator CLI whose subcommands wrap the existing
+scripts (so `train.py` and `prepare_real_data.py` stay the single
+implementations). Install the checkout once and the whole loop becomes:
+
+```bash
+geoformer doctor --online     # environment report; --online tests Neon + Blob
+geoformer init                # write DATABASE_URL / BLOB_READ_WRITE_TOKEN
+geoformer data                # all 801 tiles (resumable with --append)
+geoformer up --preset gpu     # doctor -> data -> train -> process samples
+geoformer watch               # keep processing dashboard uploads
+```
+
+From a completely fresh machine, one line bootstraps everything:
+
+```powershell
+# Windows PowerShell
+irm https://raw.githubusercontent.com/NotEmoliaN/D_A_GeoFormer/main/scripts/bootstrap.ps1 | iex
+```
+
+```bash
+# Linux / macOS / Colab (GEOFORMER_VENV=0 reuses Colab's environment)
+curl -fsSL https://raw.githubusercontent.com/NotEmoliaN/D_A_GeoFormer/main/scripts/bootstrap.sh | bash
+```
+
+Unknown flags are forwarded to the wrapped script, so
+`geoformer train --preset gpu --epochs 20 --resume checkpoints/last.pt` behaves
+exactly like the long `python train.py ...` form. Presets:
+`gpu` (256 px, AMP, effective batch 32), `local` (128 px, 24-tile CPU recipe),
+`smoke` (synthetic, one epoch, no DB row, no upload).
+
+`watch` is the long-running half of the closed loop: it polls `samples` for
+`status = 'pending'`, runs inference with the local checkpoint, writes the
+overlay to Blob and flips the row to `processed`. Leave it running on the GPU
+machine and dashboard uploads are handled without manual commands.
+
+### Running on Colab without a notebook
+
+Google exposes a hosted MCP endpoint at
+`https://colaboratory.googleapis.com/mcp`. Register it once and the agent can
+create a runtime, run `bootstrap.sh`/`geoformer` inside it, and delete the
+runtime afterwards — no browser tab and no long-lived notebook:
+
+```sh
+opencode mcp add colab --global --url https://colaboratory.googleapis.com/mcp
+opencode mcp list        # then authorize it from /mcps
+```
+
+Requires the Colab API enabled in a Google Cloud project and OAuth sign-in.
+The MCP path is optional; `notebooks/train_on_colab.ipynb` and the bootstrap
+script above cover the same run without it. Blend the two only if you want the
+agent to drive runtime creation; the training command is identical.
+
 ## 3. Faster training (built into `train.py`)
 
 ```bash
