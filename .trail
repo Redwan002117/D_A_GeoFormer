@@ -1,5 +1,33 @@
 # D_A_GeoFormer — session trail
 
+## 2026-11-30 — one-command worker CLI + Colab MCP
+
+done:
+- `geoformer` package (pyproject console script): doctor, init, data, train
+  (gpu/local/smoke presets), sync, samples, watch, up
+- wrappers stay thin: every subcommand shells out to the existing scripts and
+  prints the exact command; unknown flags are forwarded so last-wins works
+- scripts/bootstrap.ps1 + scripts/bootstrap.sh: clone/update, venv (opt-out for
+  Colab), deps, editable install, .env credentials from env vars, doctor
+- geoformer.cmd shim for Windows without venv activation; `python -m geoformer`
+  works everywhere
+- db/env.py: `env_sources()` + `set_dotenv_values()` (BOM-aware, preserves
+  comments/order, owner-only on POSIX) so `geoformer init`/doctor can explain
+  which dotenv file wins
+- db/db_logger.py: GEOFORMER_NO_DB=1 for smoke presets/tests
+- tests/test_cli.py: 11 tests (arg builders, preset ordering, forwarding,
+  offline doctor, require-cuda, dispatch, `python -m geoformer`)
+- README: one-command section + 118-test counts; TRAINING_COMPUTE section 2b;
+  dashboard cheatsheet group 0 + CLI train line
+- Colab remote MCP endpoint registered globally as `colab`; OAuth still pending
+  (tool calls return Unauthorized until authorized via /mcps)
+- tests: 118 passed
+
+next:
+- authorize `colab` via /mcps, then create a runtime and run bootstrap.sh with
+  GEOFORMER_VENV=0 (or the notebook) against real_sn8_dataset_full
+- run the 801-tile GPU recipe, sync artifacts, then `geoformer watch`
+
 ## 2026-11-30 — Neon + Vercel reconfiguration
 
 done:

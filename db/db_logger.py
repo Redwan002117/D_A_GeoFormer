@@ -9,6 +9,7 @@ queryable copy for the dashboard.
 from __future__ import annotations
 
 import json
+import os
 
 try:
     import psycopg2
@@ -32,6 +33,11 @@ class DBLogger:
                  parent_run_name: str | None = None):
         self.enabled = False
         self.run_id = None
+        if os.environ.get("GEOFORMER_NO_DB", "").strip().lower() in {"1", "true", "yes", "on"}:
+            # Used by `geoformer train --preset smoke` and tests: run a real
+            # training loop without creating a junk row in the shared DB.
+            print("[db_logger] GEOFORMER_NO_DB set -- skipping Postgres logging (CSV log is unaffected)")
+            return
         if psycopg2 is None:
             print("[db_logger] psycopg2 not installed -- skipping Postgres logging (CSV log is unaffected)")
             return

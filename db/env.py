@@ -89,3 +89,76 @@ def get_env(key: str, default: str | None = None) -> str | None:
 def database_url() -> str | None:
     """The Postgres connection string, or None when it isn't configured."""
     return get_env("DATABASE_URL")
+
+
+def env_sources(key: str) -> list[tuple[Path, str]]:
+    """Every dotenv file that defines ``key``, in precedence order.
+
+    Lets `geoformer doctor` explain which file actually wins (e.g. a stale
+    `.env.local` from `vercel env pull` shadowing a `.env` pointed at the
+    production branch) instead of only reporting the resolved value.
+    """
+    found: list[tuple[Path, str]] = []
+    for env_path in _ENV_FILES:
+        value = _read_dotenv_file(env_path, key)
+        if value is not None:
+            found.append((env_path, value))
+    return found
+
+
+def _quote_env_value(value: str) -> str:
+    """Quote a dotenv value only when its characters require it.
+
+    The reader strips surrounding single/double quotes but performs no escape
+    processing, so a value containing *both* quote styles is rejected loudly
+    rather than written in a form that would round-trip incorrectly.
+    """
+    if value == "":
+        return '""'
+    if not any(ch in value for ch in " \t#\"'"):
+        return value
+    if '"' in value and "'" in value:
+        raise ValueError("dotenv value contains both single and double quotes; refusing to write it")
+    quote = "'" if '"' in value else '"'
+    return f"{quote}{value}{quote}"
+
+
+def set_dotenv_values(values: dict[str, str], path: str | Path | None = None) -> Path:
+    """Create or update dotenv keys without disturbing the rest of the file.
+
+    Existing lines keep their order and comments; matching keys are replaced
+    in place and new keys are appended. Written as UTF-8 without a BOM and
+    with owner-only permissions on POSIX -- this file holds a database
+    password and a Blob write token.
+    """
+    target = Path(path) if path is not None else ENV_PATH
+    lines: list[str] = []
+    if target.is_file():
+        try:
+            lines = _decode(target.read_bytes()).splitlines()
+        except OSError:
+            lines = []
+
+    pending = {str(k): str(v) for k, v in values.items()}
+    output: list[str] = []
+    for raw in lines:
+        stripped = raw.strip()
+        name = None
+        if stripped and not stripped.startswith("#") and "=" in stripped:
+            body = stripped[len("export "):].lstrip() if stripped.startswith("export ") else stripped
+            name = body.split("=", 1)[0].strip()
+        if name in pending:
+            output.append(f"{name}={_quote_env_value(pending.pop(name))}")
+        else:
+            output.append(raw)
+
+    if pending:
+        if output and output[-1].strip():
+            output.append("")
+        output.extend(f"{k}={_quote_env_value(v)}" for k, v in pending.items())
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("\n".join(output).rstrip() + "\n", encoding="utf-8")
+    if os.name != "nt":
+        target.chmod(0o600)
+    return target

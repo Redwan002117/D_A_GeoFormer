@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geoformer-cli"
+version = "0.1.0"
+description = "One-command client for D_A_GeoFormer training, sync and sample processing"
+readme = "README.md"
+requires-python = ">=3.10"
+# Deliberately no dependencies here: the actual runtime set (torch, timm,
+# psycopg2, ...) lives in requirements.txt, and the CLI must stay installable
+# on a machine before/without those heavy packages (so `geoformer doctor` can
+# report what is missing instead of failing to install).
+dependencies = []
+
+[project.scripts]
+geoformer = "geoformer.cli:main"
+
+[tool.setuptools]
+packages = ["geoformer"]

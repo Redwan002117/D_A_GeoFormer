@@ -1,4 +1,4 @@
-# Dual-Axis GeoFormer — Flood Segmentation Architecture Prototype
+# Dual-Axis GeoFormer â€” Flood Segmentation Architecture Prototype
 
 **Real, runnable PyTorch code for the architecture proposed in the thesis:**
 *"Dual-Axis GeoFormer: Exploiting Global-Local Dependencies for Multiclass Flood Segmentation of Narrow Infrastructure via MaxViT."*
@@ -15,7 +15,7 @@ This repository contains a complete, end-to-end pipeline that takes **two photos
 - A real-data downloader for SpaceNet-8 (public S3 bucket, no AWS credentials needed)
 - A 120-test pytest suite
 
-> ⚠️ **Honest scope note:** This is a **working architecture prototype**, not a validated flood detector for emergency use. The default model is randomly initialized (untrained). It proves the pipeline runs correctly end-to-end, but it has not been trained on enough real flood data to be trusted for life-safety decisions. See the "What's real vs. simplified" table below.
+> âš ï¸ **Honest scope note:** This is a **working architecture prototype**, not a validated flood detector for emergency use. The default model is randomly initialized (untrained). It proves the pipeline runs correctly end-to-end, but it has not been trained on enough real flood data to be trusted for life-safety decisions. See the "What's real vs. simplified" table below.
 
 ---
 
@@ -24,7 +24,7 @@ This repository contains a complete, end-to-end pipeline that takes **two photos
 1. [What's real vs. simplified](#whats-real-vs-simplified)
 2. [How it works (plain English)](#how-it-works-plain-english)
 3. [Architecture overview](#architecture-overview)
-4. [Installation — step by step](#installation---step-by-step)
+4. [Installation â€” step by step](#installation---step-by-step)
 5. [Quickstart commands](#quickstart-commands)
 6. [Auto flood detection + warnings](#auto-flood-detection--warnings-new)
 7. [Running the demo](#running-the-demo)
@@ -32,8 +32,8 @@ This repository contains a complete, end-to-end pipeline that takes **two photos
 9. [Training on real SpaceNet-8 data](#training-on-real-spacenet-8-data)
 10. [Evaluating a trained model](#evaluating-a-trained-model)
 11. [Deploying the inference API](#deploying-the-inference-api)
-12. [File reference — every file explained](#file-reference---every-file-explained)
-13. [Package reference — every dependency](#package-reference---every-dependency)
+12. [File reference â€” every file explained](#file-reference---every-file-explained)
+13. [Package reference â€” every dependency](#package-reference---every-dependency)
 14. [Troubleshooting](#troubleshooting)
 15. [How to update to a newer version](#how-to-update-to-a-newer-version)
 16. [Resources: training data, samples, demos](#resources-training-data-samples-demos)
@@ -42,22 +42,22 @@ This repository contains a complete, end-to-end pipeline that takes **two photos
 
 ---
 
-## What's real vs. simplified — say this when you present
+## What's real vs. simplified â€” say this when you present
 
 | Component | This prototype | Full thesis system |
 |-----------|---------------|-------------------|
-| Block + grid attention mechanism | **Real** — implemented from the MaxViT paper's design | Same |
+| Block + grid attention mechanism | **Real** â€” implemented from the MaxViT paper's design | Same |
 | Encoder size | ~24.5M params (CPU-tractable, randomly initialized) | MaxViT-Base, ImageNet-21k pretrained (~120M params, via `timm`) |
-| Training (synthetic) | **Real** — pipeline-validation run, loss decreases, checkpoints save/load | — |
-| Training (real SpaceNet-8) | **Real data, honest negative result** — small samples don't converge | Full benchmark training |
-| Diff module, U-decoder, Geo-Head | **Real** — runs end to end | Same design |
-| Phase 4 (skeleton + attention-guided bridging) | **Real** — reads the model's own grid-attention map | Same |
-| Auto flood detection + warnings | **Real** — severity bands, threshold-based alerts, webhook/email/log | — |
-| Deployment | **Real** — FastAPI + Docker, runs on any cloud | Same, pointed at a real-data checkpoint |
-| Real-photo test | **Real photo run** — robustness check, not accuracy evidence | Trained + evaluated on real imagery |
+| Training (synthetic) | **Real** â€” pipeline-validation run, loss decreases, checkpoints save/load | â€” |
+| Training (real SpaceNet-8) | **Real data, honest negative result** â€” small samples don't converge | Full benchmark training |
+| Diff module, U-decoder, Geo-Head | **Real** â€” runs end to end | Same design |
+| Phase 4 (skeleton + attention-guided bridging) | **Real** â€” reads the model's own grid-attention map | Same |
+| Auto flood detection + warnings | **Real** â€” severity bands, threshold-based alerts, webhook/email/log | â€” |
+| Deployment | **Real** â€” FastAPI + Docker, runs on any cloud | Same, pointed at a real-data checkpoint |
+| Real-photo test | **Real photo run** â€” robustness check, not accuracy evidence | Trained + evaluated on real imagery |
 
 **The honest one-line summary:**
-> *"The architecture, the real training loop, and the real-SpaceNet-8 data pipeline all work end-to-end. What's missing is enough real data and compute to fully converge — which is exactly the thesis's own next milestone."*
+> *"The architecture, the real training loop, and the real-SpaceNet-8 data pipeline all work end-to-end. What's missing is enough real data and compute to fully converge â€” which is exactly the thesis's own next milestone."*
 
 ---
 
@@ -65,12 +65,12 @@ This repository contains a complete, end-to-end pipeline that takes **two photos
 
 1. **You provide two images** of the same location: a "before" photo (dry) and an "after" photo (during/after a flood).
 2. **The model compares them** using a shared encoder (Siamese network) that looks at both images with the same set of "eyes."
-3. **A Difference Module** computes `|before − after|` at every layer, highlighting exactly what changed.
+3. **A Difference Module** computes `|before âˆ’ after|` at every layer, highlighting exactly what changed.
 4. **A U-shaped decoder** turns those differences into a color-coded pixel map:
-   - ⚪ Background (dry ground)
-   - 🏢 Building
-   - 🛣️ Road
-   - 🌊 Flooded
+   - âšª Background (dry ground)
+   - ðŸ¢ Building
+   - ðŸ›£ï¸ Road
+   - ðŸŒŠ Flooded
 5. **Phase 4 post-processing** uses the model's own attention map to reconnect roads that got broken by floodwater.
 6. **Auto flood detection** calculates what percentage of the image is predicted as flooded. If it crosses your threshold (default 5%), a warning is issued (LOW / MEDIUM / HIGH severity) and can be sent to a log file, webhook, or email.
 
@@ -81,26 +81,26 @@ This repository contains a complete, end-to-end pipeline that takes **two photos
 ## Architecture overview
 
 ```
-pre-event image ────┐
-                    ├─► Siamese MaxViT Encoder (shared weights) ──► per-stage features
-post-event image ───┘                                                │
-                    ├─► DiffModule: |F_pre − F_post| fused with F_post
-                    ├─► U-shaped Decoder with skip connections
-                    └─► Geo-Head: 4-class logits (background, building, road, flooded)
-                                                    │
-                                                    ├─► grid_saliency map (Phase 4 input)
-                                                    └─► compute_flood_score() → flood % + warning
+pre-event image â”€â”€â”€â”€â”
+                    â”œâ”€â–º Siamese MaxViT Encoder (shared weights) â”€â”€â–º per-stage features
+post-event image â”€â”€â”€â”˜                                                â”‚
+                    â”œâ”€â–º DiffModule: |F_pre âˆ’ F_post| fused with F_post
+                    â”œâ”€â–º U-shaped Decoder with skip connections
+                    â””â”€â–º Geo-Head: 4-class logits (background, building, road, flooded)
+                                                    â”‚
+                                                    â”œâ”€â–º grid_saliency map (Phase 4 input)
+                                                    â””â”€â–º compute_flood_score() â†’ flood % + warning
 ```
 
 Key design choices:
 - **Siamese encoder:** same weights process pre and post images, so differences are real changes, not encoder inconsistency.
-- **Grid (strided) attention:** every layer has full-image reach at linear cost — a flood cue on one side can attend to a road on the other side in one layer.
+- **Grid (strided) attention:** every layer has full-image reach at linear cost â€” a flood cue on one side can attend to a road on the other side in one layer.
 - **Tversky loss:** penalizes missed floods more than false alarms (a missed flood is a worse operational error).
 - **Separate flood head (optional):** decouples "flooded" from the joint 4-way softmax so it gets its own gradient pathway.
 
 ---
 
-## Installation — step by step
+## Installation â€” step by step
 
 ### Prerequisites
 
@@ -108,13 +108,13 @@ Key design choices:
 |-------------|---------|-------|
 | Python | 3.10+ | Tested on 3.14. No GPU-specific build needed. |
 | pip | any recent | Ships with Python. |
-| Disk space | ~2 GB free | PyTorch alone is ~800 MB–2 GB depending on platform. |
+| Disk space | ~2 GB free | PyTorch alone is ~800 MBâ€“2 GB depending on platform. |
 | RAM | 8 GB+ recommended | Training at full 256px with large batches can use a lot of memory. |
 | GPU | optional | Everything auto-detects CUDA and falls back to CPU. Nothing requires a GPU. |
 | Git | optional | Only needed to clone the repo. |
 | Docker | optional | Only needed for the deployment path. |
 
-### Step 1 — Get the code
+### Step 1 â€” Get the code
 
 ```bash
 git clone https://github.com/Redwan002117/D_A_GeoFormer.git
@@ -123,7 +123,7 @@ cd D_A_GeoFormer
 
 If you don't have `git`, download the ZIP from GitHub and extract it instead.
 
-### Step 2 — Create a virtual environment (recommended)
+### Step 2 â€” Create a virtual environment (recommended)
 
 This keeps this project's packages separate from everything else on your computer.
 
@@ -146,7 +146,7 @@ source .venv/bin/activate
 
 You'll know it worked when your prompt shows `(.venv)`.
 
-### Step 3 — Install dependencies
+### Step 3 â€” Install dependencies
 
 ```bash
 pip install -r requirements.txt
@@ -154,9 +154,9 @@ pip install -r requirements.txt
 
 This installs PyTorch, NumPy, SciPy, scikit-image, Matplotlib, Pillow, FastAPI, Uvicorn, pytest, psycopg2-binary, and timm (about 40 packages total). It may take a few minutes.
 
-> **Want a CUDA build of PyTorch?** `requirements.txt` pins `torch>=2.0` without a platform-specific index, so pip installs the default wheel (CPU-only on many setups). To get CUDA, install PyTorch first from [pytorch.org](https://pytorch.org/get-started/locally/) for your CUDA version, then run `pip install -r requirements.txt` — pip will see torch is already satisfied and skip it.
+> **Want a CUDA build of PyTorch?** `requirements.txt` pins `torch>=2.0` without a platform-specific index, so pip installs the default wheel (CPU-only on many setups). To get CUDA, install PyTorch first from [pytorch.org](https://pytorch.org/get-started/locally/) for your CUDA version, then run `pip install -r requirements.txt` â€” pip will see torch is already satisfied and skip it.
 
-### Step 4 — Verify the install
+### Step 4 â€” Verify the install
 
 Run these in order. Each should complete without errors:
 
@@ -171,10 +171,58 @@ python postprocess.py
 # Expected: Endpoints found, gaps bridged: 1
 
 python -m pytest tests/ -v
-# Expected: all 120 tests PASSED
+# Expected: all 118 tests PASSED
 ```
 
 If all four pass, your install is good.
+
+---
+
+## One-command setup on a training machine (`geoformer` CLI)
+
+The dashboard runs on Vercel, but training needs a real CPU/GPU machine. Instead
+of running setup, download, train, upload and sample-processing commands by
+hand, install the repo once and use the `geoformer` client:
+
+**Windows PowerShell** (one line, from a fresh shell):
+
+```powershell
+irm https://raw.githubusercontent.com/NotEmoliaN/D_A_GeoFormer/main/scripts/bootstrap.ps1 | iex
+```
+
+**Linux / macOS / Colab**:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/NotEmoliaN/D_A_GeoFormer/main/scripts/bootstrap.sh | bash
+```
+
+Both scripts clone/update the repo, create a virtualenv (skip with
+`GEOFORMER_VENV=0` on Colab), install the requirements and the CLI, write
+`DATABASE_URL` / `BLOB_READ_WRITE_TOKEN` to `.env` when those environment
+variables are set, and finish by running `geoformer doctor`. They are safe to
+re-run.
+
+Then, from the checkout:
+
+```bash
+geoformer doctor --online     # Python, torch/CUDA, deps, Neon, Blob, disk, data
+geoformer init                # interactive: write DB URL + Blob token to .env
+geoformer data                # download all 801 labeled SpaceNet-8 tiles
+geoformer up --preset gpu     # doctor -> data -> train -> process samples
+geoformer watch               # keep processing dashboard uploads
+geoformer sync                # upload checkpoints/logs without retraining
+```
+
+`geoformer train --preset gpu --epochs 20` forwards anything it doesn't
+recognise to `train.py`, so the full flag set is still available. Use
+`--preset local` for the 24-tile CPU recipe or `--preset smoke` for a
+one-epoch pipeline check. Every command prints the exact underlying
+`python ...` invocation it ran.
+
+On Windows without activating the venv, use `.\geoformer.cmd ...`; everywhere
+else `python -m geoformer ...` works. See
+[docs/TRAINING_COMPUTE.md](docs/TRAINING_COMPUTE.md) for the hardware
+trade-offs.
 
 ---
 
@@ -185,7 +233,7 @@ If all four pass, your install is good.
 python train.py --epochs 30 --batch-size 4 --image-size 128 \
                  --synthetic-train-size 120 --synthetic-val-size 24 --lr 1e-3
 
-# 2. Real SpaceNet-8 data (no AWS account needed — public bucket)
+# 2. Real SpaceNet-8 data (no AWS account needed â€” public bucket)
 python prepare_real_data.py --n-tiles 24 --out-dir real_sn8_dataset
 python train.py --data-dir real_sn8_dataset --resume checkpoints/last.pt \
                  --epochs 50 --image-size 256 --batch-size 2 --lr 2e-4
@@ -217,8 +265,8 @@ After the model compares your before/after photos, it calculates what percentage
 | Flooded area | Severity | What it means |
 |-------------|----------|---------------|
 | Under 5% | None | No significant flooding detected |
-| 5% – 20% | Low | Some water detected; worth checking |
-| 20% – 50% | Medium | Significant flooding; take seriously |
+| 5% â€“ 20% | Low | Some water detected; worth checking |
+| 20% â€“ 50% | Medium | Significant flooding; take seriously |
 | Over 50% | High | Extensive flooding; urgent attention needed |
 
 ### Where warnings appear
@@ -259,7 +307,7 @@ uvicorn serve:app --port 8000
 
 ### Alert channels (`alerts.py`)
 
-Configure via environment variables (all optional — log file is on by default):
+Configure via environment variables (all optional â€” log file is on by default):
 
 | Env var | Purpose | Default |
 |---------|---------|---------|
@@ -274,7 +322,7 @@ Configure via environment variables (all optional — log file is on by default)
 | `FLOOD_ALERT_SMTP_PASS` | SMTP password | (none) |
 | `FLOOD_ALERT_SMTP_TLS` | Use STARTTLS | `true` |
 
-All alert dispatch is **best-effort** — a webhook or email failure never crashes the main prediction flow.
+All alert dispatch is **best-effort** â€” a webhook or email failure never crashes the main prediction flow.
 
 ---
 
@@ -285,7 +333,7 @@ python demo.py
 ```
 
 This:
-1. Builds the model (uses random starting weights if `checkpoints/best.pt` doesn't exist — normal on first run).
+1. Builds the model (uses random starting weights if `checkpoints/best.pt` doesn't exist â€” normal on first run).
 2. Generates a synthetic before/after scene (road, buildings, flooded region).
 3. Runs it through the model end-to-end.
 4. Runs Phase 4 post-processing (skeleton + attention-guided road bridging).
@@ -298,7 +346,7 @@ Open `demo_output.png` to see every stage: inputs, raw prediction, attention map
 
 ## Training on synthetic data
 
-Synthetic training uses procedurally generated scenes — no download needed. It proves the pipeline works (loss goes down, checkpoints save, metrics compute) but is **not** real flood data.
+Synthetic training uses procedurally generated scenes â€” no download needed. It proves the pipeline works (loss goes down, checkpoints save, metrics compute) but is **not** real flood data.
 
 ```bash
 python train.py --epochs 30 --batch-size 4 --image-size 128 \
@@ -306,15 +354,15 @@ python train.py --epochs 30 --batch-size 4 --image-size 128 \
 ```
 
 Key flags:
-- `--epochs` — number of training epochs
-- `--batch-size` — samples per batch (lower = less memory)
-- `--image-size` — tile resolution (lower = less memory)
-- `--lr` — learning rate
-- `--checkpoint-metric` — `val_loss` (default), `mean_f1`, or `min_f1` (strictest against class collapse)
-- `--class-weights` — per-class loss weights, e.g. `1,3,1,5` for background,building,road,flooded
-- `--amp` — CUDA mixed precision (fp16), ~2x faster and ~40% less GPU memory
-- `--grad-accum N` — accumulate N micro-batches per optimizer step (effective batch = `--batch-size * N`)
-- `--upload-artifacts` — upload `best.pt`/`last.pt`, the CSV log and plots to Vercel Blob after training
+- `--epochs` â€” number of training epochs
+- `--batch-size` â€” samples per batch (lower = less memory)
+- `--image-size` â€” tile resolution (lower = less memory)
+- `--lr` â€” learning rate
+- `--checkpoint-metric` â€” `val_loss` (default), `mean_f1`, or `min_f1` (strictest against class collapse)
+- `--class-weights` â€” per-class loss weights, e.g. `1,3,1,5` for background,building,road,flooded
+- `--amp` â€” CUDA mixed precision (fp16), ~2x faster and ~40% less GPU memory
+- `--grad-accum N` â€” accumulate N micro-batches per optimizer step (effective batch = `--batch-size * N`)
+- `--upload-artifacts` â€” upload `best.pt`/`last.pt`, the CSV log and plots to Vercel Blob after training
 
 Outputs: `checkpoints/best.pt`, `checkpoints/last.pt`, `training_log.csv`.
 
@@ -322,21 +370,21 @@ Outputs: `checkpoints/best.pt`, `checkpoints/last.pt`, `training_log.csv`.
 
 ## Training on real SpaceNet-8 data
 
-SpaceNet-8 provides real labeled aerial tiles from the 2021 Germany flood and Louisiana-East AOIs. The bucket is public — **no AWS account or credentials needed.**
+SpaceNet-8 provides real labeled aerial tiles from the 2021 Germany flood and Louisiana-East AOIs. The bucket is public â€” **no AWS account or credentials needed.**
 
-### Step 1 — Download real data
+### Step 1 â€” Download real data
 
 ```bash
 python prepare_real_data.py --n-tiles 24 --out-dir real_sn8_dataset
 ```
 
-- `--n-tiles` — tiles per AOI (start with 24, scale to 100–300 for serious training)
-- `--aoi` — `Germany_Training_Public`, `Louisiana-East_Training_Public`, or `all`
-- `--append` — add to an existing dataset instead of overwriting
+- `--n-tiles` â€” tiles per AOI (start with 24, scale to 100â€“300 for serious training)
+- `--aoi` â€” `Germany_Training_Public`, `Louisiana-East_Training_Public`, or `all`
+- `--append` â€” add to an existing dataset instead of overwriting
 
 This produces `real_sn8_dataset/` with `pre/`, `post/`, `mask/` folders and `index.json`.
 
-### Step 2 — Train on it
+### Step 2 â€” Train on it
 
 ```bash
 python train.py --data-dir real_sn8_dataset --image-size 256 --epochs 60 --batch-size 2 --lr 2e-4
@@ -344,17 +392,17 @@ python train.py --data-dir real_sn8_dataset --image-size 256 --epochs 60 --batch
 
 On a CUDA GPU add `--amp` (mixed precision, ~2x faster) and use `--grad-accum`
 to reach a larger effective batch without more VRAM. Training does **not** run
-on Vercel — see [docs/TRAINING_COMPUTE.md](docs/TRAINING_COMPUTE.md) for
+on Vercel â€” see [docs/TRAINING_COMPUTE.md](docs/TRAINING_COMPUTE.md) for
 measured CPU timings, free/cheap GPU options, the full 801-tile recipe, and
 the highest-return accuracy levers.
 
-### Step 3 — Evaluate
+### Step 3 â€” Evaluate
 
 ```bash
 python evaluate.py --checkpoint checkpoints/best.pt --data-dir real_sn8_dataset
 ```
 
-> ⚠️ **Honest note:** This project's own real-data experiments found that small real-data samples are not enough to reliably detect flooded buildings and roads (class collapse on building/flooded). The architecture works, but more real data and compute time are needed before it is a dependable flood detector. See `docs/MANUAL.md` for the full experimental log.
+> âš ï¸ **Honest note:** This project's own real-data experiments found that small real-data samples are not enough to reliably detect flooded buildings and roads (class collapse on building/flooded). The architecture works, but more real data and compute time are needed before it is a dependable flood detector. See `docs/MANUAL.md` for the full experimental log.
 
 ---
 
@@ -402,7 +450,7 @@ The Docker image runs on AWS ECS/App Runner, GCP Cloud Run, Azure Container Apps
 
 ---
 
-## File reference — every file explained
+## File reference â€” every file explained
 
 ### Root level
 
@@ -414,13 +462,13 @@ The Docker image runs on AWS ECS/App Runner, GCP Cloud Run, Azure Container Apps
 | `demo.py` | End-to-end demo on a synthetic tile pair; saves `demo_output.png`; prints flood warnings |
 | `real_image_demo.py` | Runs the pipeline on a real photograph (Katrina flooding, NIST image); robustness check only |
 | `serve.py` | FastAPI inference API: `GET /health`, `POST /predict` with flood detection fields |
-| `alerts.py` | **NEW** — flood detection scoring, severity bands, and best-effort alert dispatch (log, webhook, email) |
+| `alerts.py` | **NEW** â€” flood detection scoring, severity bands, and best-effort alert dispatch (log, webhook, email) |
 | `dataset.py` | `SyntheticFloodDataset` (built-in) and `SpaceNet8Dataset` (real data, with augmentation/copy-paste/mosaic) |
 | `losses.py` | `TverskyLoss`, `AsymmetricUnifiedFocalLoss`, `RegionMutualInformationLoss`, `TopKLoss` |
 | `postprocess.py` | Phase 4: `bridge_road_gaps` (attention-guided road reconnection), `suppress_isolated_flood_predictions` |
 | `prepare_real_data.py` | Downloads real SpaceNet-8 tiles from public S3 bucket; rasterizes GeoJSON labels into masks |
-| `baseline.py` | `SN8Baseline` — U-Net with ResNet-34 encoder, no bi-temporal fusion (comparison point) |
-| `checkpoint_utils.py` | `load_checkpoint_model()` — loads checkpoints into the right model class, prefers EMA weights |
+| `baseline.py` | `SN8Baseline` â€” U-Net with ResNet-34 encoder, no bi-temporal fusion (comparison point) |
+| `checkpoint_utils.py` | `load_checkpoint_model()` â€” loads checkpoints into the right model class, prefers EMA weights |
 | `fix_index_pixel_counts.py` | One-time migration: recomputes `class_pixel_counts` from actual mask PNGs |
 | `plot_training_curve.py` | Reads `training_log.csv` and plots loss + per-class F1 curves |
 | `audit_data_quality.py` | Data-quality audit tool |
@@ -431,14 +479,14 @@ The Docker image runs on AWS ECS/App Runner, GCP Cloud Run, Azure Container Apps
 | `vercel.json` | Vercel deployment config for the dashboard API |
 | `real_flood_sample.jpg` | Real public-domain Katrina flooding photo (NIST #15001) |
 
-### `api/` — Vercel serverless entry
+### `api/` â€” Vercel serverless entry
 
 | File | Purpose |
 |------|---------|
 | `api/index.py` | Re-exports the dashboard app for Vercel's Python runtime |
 | `api/requirements.txt` | Minimal serverless dependencies (no torch) |
 
-### `dashboard/` — Web dashboard for training history + sample intake
+### `dashboard/` â€” Web dashboard for training history + sample intake
 
 | File | Purpose |
 |------|---------|
@@ -447,23 +495,23 @@ The Docker image runs on AWS ECS/App Runner, GCP Cloud Run, Azure Container Apps
 | `process_samples.py` | Processes 'pending' samples that couldn't be inferred live |
 | `static/` | Frontend HTML/CSS/JS for the dashboard UI |
 
-### `db/` — Postgres (Neon) logging and schema
+### `db/` â€” Postgres (Neon) logging and schema
 
 | File | Purpose |
 |------|---------|
-| `db_logger.py` | `DBLogger` — optional Postgres logging for `train.py` (best-effort, never crashes training) |
+| `db_logger.py` | `DBLogger` â€” optional Postgres logging for `train.py` (best-effort, never crashes training) |
 | `init_db.py` | Creates Postgres tables from `schema.sql` |
 | `schema.sql` | SQL: `training_runs`, `epoch_logs`, `samples`, `dataset_tiles` tables |
 | `migrate_csv_logs.py` | Backfills existing `training_log_*.csv` files into Postgres |
 | `sync_dataset_tiles.py` | Syncs local `index.json` dataset stats into Postgres |
 
-### `docs/` — Documentation
+### `docs/` â€” Documentation
 
 | File | Purpose |
 |------|---------|
 | `INSTALL.md` | Step-by-step setup |
 | `USER_GUIDE.md` | Day-to-day usage, CLI flags, FAQ |
-| `MANUAL.md` | Full technical log — every experiment, bug found and fixed, exact numbers |
+| `MANUAL.md` | Full technical log â€” every experiment, bug found and fixed, exact numbers |
 | `PROJECT_HISTORY.md` | Narrative of what was built and every approach tried |
 | `DEPLOYMENT.md` | Running anywhere/in the cloud (Docker, cloud platforms) |
 | `VERCEL_DEPLOYMENT.md` | Vercel-specific deployment |
@@ -480,32 +528,32 @@ The Docker image runs on AWS ECS/App Runner, GCP Cloud Run, Azure Container Apps
 |------|---------|
 | `train_on_colab.ipynb` | Colab notebook for training on Google Colab (GPU) |
 
-### `tests/` — 120 tests, all passing
+### `tests/` â€” 120 tests, all passing
 
 | File | What it tests |
 |------|---------------|
-| `test_alerts.py` | **NEW** — flood scoring, severity bands, warning messages, env thresholds |
+| `test_alerts.py` | **NEW** â€” flood scoring, severity bands, warning messages, env thresholds |
 | `test_baseline.py` | SN8Baseline forward pass, batch size >1, gradient flow |
 | `test_dataset.py` | Synthetic dataset, SpaceNet-8 loader, split stability, copy-paste, mosaic |
 | `test_fix_index_pixel_counts.py` | Data-quality migration correctness |
-| `test_losses.py` | Tversky, unified focal, RMI, TopK losses — bounds, gradients, edge cases |
+| `test_losses.py` | Tversky, unified focal, RMI, TopK losses â€” bounds, gradients, edge cases |
 | `test_metrics.py` | Per-class F1, ConfusionAccumulator |
 | `test_model.py` | GeoFormer forward pass, gradients, grid-attention ablation, pretrained backbone, separate flood head |
 | `test_postprocess.py` | Road-gap bridging, isolated flood suppression |
 | `test_prepare_real_data.py` | Polygon rasterization, flooded marking |
 | `test_train.py` | Checkpoint metrics, EMA, flood head reinit, patience step |
 
-### `sample_outputs/` — Reference figures and logs
+### `sample_outputs/` â€” Reference figures and logs
 
 Training curves, demo outputs, mask sanity checks, and training CSVs from completed runs.
 
 ---
 
-## Package reference — every dependency
+## Package reference â€” every dependency
 
 | Package | What it does in this project |
 |---------|------------------------------|
-| `torch>=2.0` | PyTorch deep learning framework — builds and trains the neural network |
+| `torch>=2.0` | PyTorch deep learning framework â€” builds and trains the neural network |
 | `numpy` | Array math for images, masks, flood percentages, post-processing |
 | `scipy` | Connected-component analysis in `postprocess.py` |
 | `scikit-image` | `skeletonize()` for Phase 4 road-gap bridging |
@@ -516,9 +564,9 @@ Training curves, demo outputs, mask sanity checks, and training CSVs from comple
 | `python-multipart` | Form parsing for file uploads to `/predict` |
 | `pytest` | Test framework for the 120-test suite |
 | `psycopg2-binary` | PostgreSQL driver for dashboard/logging |
-| `timm` | Optional — ImageNet-pretrained backbones (e.g. `efficientnet_b0`) |
+| `timm` | Optional â€” ImageNet-pretrained backbones (e.g. `efficientnet_b0`) |
 
-The alerting system (`alerts.py`) uses only the Python standard library — no new packages required.
+The alerting system (`alerts.py`) uses only the Python standard library â€” no new packages required.
 
 ---
 
@@ -528,8 +576,8 @@ The alerting system (`alerts.py`) uses only the Python standard library — no n
 |---------|-------------|-----|
 | `python: command not found` | Python not on your path | Use `python3` instead, or activate your virtual environment |
 | `ModuleNotFoundError: No module named 'torch'` | Packages not installed | Run `pip install -r requirements.txt` inside the venv |
-| `python -m pytest tests/` fails | A test is failing | Read the error message; check `docs/MANUAL.md` §9 for known issues |
-| Training silently stops (no error) | Out of memory | Lower `--batch-size` or `--image-size` (see `docs/INSTALL.md` §7) |
+| `python -m pytest tests/` fails | A test is failing | Read the error message; check `docs/MANUAL.md` Â§9 for known issues |
+| Training silently stops (no error) | Out of memory | Lower `--batch-size` or `--image-size` (see `docs/INSTALL.md` Â§7) |
 | API won't start / port in use | Port 8000 taken | Use a different port: `uvicorn serve:app --port 8001` |
 | "No checkpoint at checkpoints/best.pt" | Model not trained yet | Run `python train.py` first, or use random weights (predictions not meaningful) |
 | PowerShell blocks activation script | Script execution disabled | `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser` |
@@ -553,7 +601,7 @@ python -m pytest tests/ -v       # verify
 
 1. Download the new `checkpoints/best.pt`
 2. Replace your local `checkpoints/best.pt`
-3. Restart the API or re-run `demo.py` — it automatically uses the new checkpoint
+3. Restart the API or re-run `demo.py` â€” it automatically uses the new checkpoint
 
 ### If you downloaded a ZIP
 
@@ -564,7 +612,7 @@ python -m pytest tests/ -v       # verify
 
 ### To be notified of new versions
 
-Watch the GitHub repository (**Watch → Releases only**) so you get emails when a new release is published.
+Watch the GitHub repository (**Watch â†’ Releases only**) so you get emails when a new release is published.
 
 ---
 
@@ -575,27 +623,27 @@ See `docs/RESOURCES.md` for the full guide. Quick summary:
 **Training data:**
 - **SpaceNet-8** (free, public S3 bucket, no AWS account): `python prepare_real_data.py --n-tiles 24 --out-dir real_sn8_dataset`
 - **Your own photos:** before/after pairs + hand-drawn masks + `index.json` (see `docs/MANUAL.md`)
-- **Public-domain sample:** `real_flood_sample.jpg` (Katrina flooding, NIST #15001) — included in the repo
+- **Public-domain sample:** `real_flood_sample.jpg` (Katrina flooding, NIST #15001) â€” included in the repo
 
 **Demo samples (already in repo):**
-- `demo.py` → `demo_output.png` — synthetic tile, 6-panel explanation figure
-- `real_image_demo.py` → `real_image_demo_output.png` — real photograph robustness check
-- `sample_outputs/` — reference training curves, demo outputs, logs
+- `demo.py` â†’ `demo_output.png` â€” synthetic tile, 6-panel explanation figure
+- `real_image_demo.py` â†’ `real_image_demo_output.png` â€” real photograph robustness check
+- `sample_outputs/` â€” reference training curves, demo outputs, logs
 
 **Documentation:**
-- `README.md` — this file (overview + quickstart)
-- `docs/INSTALL.md` — setup
-- `docs/USER_GUIDE.md` — day-to-day commands
-- `docs/MANUAL.md` — full technical log and honest findings
-- `docs/NON_TECHNICAL_GUIDE.md` — plain-English guide for non-programmers
-- `docs/PACKAGE_AND_FILE_REFERENCE.md` — every package and file explained
+- `README.md` â€” this file (overview + quickstart)
+- `docs/INSTALL.md` â€” setup
+- `docs/USER_GUIDE.md` â€” day-to-day commands
+- `docs/MANUAL.md` â€” full technical log and honest findings
+- `docs/NON_TECHNICAL_GUIDE.md` â€” plain-English guide for non-programmers
+- `docs/PACKAGE_AND_FILE_REFERENCE.md` â€” every package and file explained
 
 ---
 
 ## FAQ
 
 **Q: Do I need a powerful computer?**
-A: For demos and the API, any modern computer works. For training on real data, 8–16 GB RAM is recommended and a GPU makes it much faster.
+A: For demos and the API, any modern computer works. For training on real data, 8â€“16 GB RAM is recommended and a GPU makes it much faster.
 
 **Q: Can I use this during an actual flood emergency?**
 A: Not yet. This is a research prototype. It has not been validated on enough real flood data to be trusted for life-safety decisions.
@@ -604,7 +652,7 @@ A: Not yet. This is a research prototype. It has not been validated on enough re
 A: No. The SpaceNet-8 bucket used by `prepare_real_data.py` is publicly accessible without credentials.
 
 **Q: What does "best.pt" mean?**
-A: It's the checkpoint file the training run decided was "best" based on its loss number. "Best" means lowest loss during training — it does not mean the model is perfect or ready for real use.
+A: It's the checkpoint file the training run decided was "best" based on its loss number. "Best" means lowest loss during training â€” it does not mean the model is perfect or ready for real use.
 
 **Q: How do I get flood warnings?**
 A: Run `demo.py` or `uvicorn serve:app --port 8000`. Warnings appear when the flooded percentage crosses the threshold (default 5%). Configure alerts via environment variables (see `alerts.py`).

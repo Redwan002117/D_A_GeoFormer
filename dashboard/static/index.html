@@ -474,6 +474,17 @@
         </p>
 
         <div class="cmd-group">
+          <div class="cmd-group-title">0 · One-command worker (training machine)</div>
+          <div class="cmd-label">Bootstrap a fresh Windows machine: clone, venv, deps, CLI, doctor</div>
+          <div class="cmd-line"><code>irm https://raw.githubusercontent.com/NotEmoliaN/D_A_GeoFormer/main/scripts/bootstrap.ps1 | iex</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">Same on Linux / macOS / Colab (GEOFORMER_VENV=0 reuses Colab's env)</div>
+          <div class="cmd-line"><code>curl -fsSL https://raw.githubusercontent.com/NotEmoliaN/D_A_GeoFormer/main/scripts/bootstrap.sh | bash</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">After setup: doctor → data → train → process samples, in one command</div>
+          <div class="cmd-line"><code>geoformer up --preset gpu</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-note">Also available: <code>geoformer doctor --online</code>, <code>init</code>, <code>data</code>, <code>train --preset local|gpu|smoke</code>, <code>sync</code>, <code>samples</code>, <code>watch</code>. On Windows without activation use <code>.\geoformer.cmd</code>. See docs/TRAINING_COMPUTE.md.</div>
+        </div>
+
+        <div class="cmd-group">
           <div class="cmd-group-title">1 · Environment</div>
           <div class="cmd-label">Create and activate a virtual environment</div>
           <div class="cmd-line"><code>python -m venv .venv; .\.venv\Scripts\Activate.ps1</code><button class="cmd-copy" type="button">Copy</button></div>
@@ -498,6 +509,8 @@
           <div class="cmd-line"><code>python train.py --data-dir real_sn8_dataset_full --image-size 256 --batch-size 16 --grad-accum 2 --amp --epochs 200 --lr 5e-4 --tversky-alpha 0.15 --tversky-beta 0.85 --oversample-rare-classes --class-weights "1,2,2,4" --checkpoint-metric min_f1 --augment --freeze-backbone-epochs 3 --separate-flood-head --pretrained-backbone efficientnet_b0 --upload-artifacts</code><button class="cmd-copy" type="button">Copy</button></div>
           <div class="cmd-label">Resume from the last checkpoint</div>
           <div class="cmd-line"><code>python train.py --data-dir real_sn8_dataset --resume checkpoints/last.pt</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">Same GPU recipe through the CLI (preset + auto-upload)</div>
+          <div class="cmd-line"><code>geoformer train --preset gpu</code><button class="cmd-copy" type="button">Copy</button></div>
           <div class="cmd-note">Training runs on a GPU/CPU machine, never on Vercel; see docs/TRAINING_COMPUTE.md. Epoch rows also go to Neon when DATABASE_URL is reachable (CSV remains the source of truth).</div>
         </div>
 

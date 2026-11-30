@@ -8,8 +8,10 @@ repo: https://github.com/NotEmoliaN/D_A_GeoFormer
 - vercel  https://mcp.vercel.com                     OAuth
 - neon    https://mcp.neon.tech/mcp                  OAuth (projects, branches, querying, schema)
 - github  https://api.githubcopilot.com/mcp/         OAuth
+- colab   https://colaboratory.googleapis.com/mcp    OAuth (create runtime/session, execute_code)
 
 Authorize with `/mcps` in OpenCode, then `/reload` if tools don't appear.
+Colab also needs the Colab API enabled in a Google Cloud project (v1beta).
 
 ## Local agents/skills used by this project
 - opencode      configuration, MCP, sessions
@@ -17,7 +19,10 @@ Authorize with `/mcps` in OpenCode, then `/reload` if tools don't appear.
 - general       multi-step implementation
 
 ## Project commands of record
-- install:   pip install -r requirements.txt
+- bootstrap (win): irm https://raw.githubusercontent.com/NotEmoliaN/D_A_GeoFormer/main/scripts/bootstrap.ps1 | iex
+- bootstrap (sh):  curl -fsSL https://raw.githubusercontent.com/NotEmoliaN/D_A_GeoFormer/main/scripts/bootstrap.sh | bash
+- cli:       geoformer doctor --online | init | data | train --preset gpu|local|smoke | sync | samples | watch | up
+- install:   pip install -r requirements.txt; pip install -e .
 - schema:    python db/init_db.py
 - dataset:   python db/sync_dataset_tiles.py --data-dir real_sn8_dataset
 - backfill:  python db/migrate_csv_logs.py
