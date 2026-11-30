@@ -21,6 +21,11 @@ done:
   dashboard cheatsheet group 0 + CLI train line
 - Colab remote MCP endpoint registered globally as `colab`; OAuth still pending
   (tool calls return Unauthorized until authorized via /mcps)
+- local Colab bridge registered as `colab-local` (uvx, official googlecolab
+  server); needs a Colab notebook tab open in the browser
+- history rewrite: all 6 "malek" commits re-authored and re-committed as
+  bohuvujsoft <bohuvujsoft@users.noreply.github.com> with git filter-branch;
+  main force-pushed b4e3f87; backup bundle kept outside the repo
 - tests: 118 passed
 
 next:
