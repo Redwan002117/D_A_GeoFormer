@@ -9,7 +9,6 @@ queryable copy for the dashboard.
 from __future__ import annotations
 
 import json
-import os
 
 try:
     import psycopg2
@@ -18,15 +17,11 @@ except ImportError:  # pragma: no cover - optional dependency
 
 
 def _load_database_url() -> str | None:
-    url = os.environ.get("DATABASE_URL")
-    if url:
-        return url
-    env_path = os.path.join(os.path.dirname(__file__), "..", ".env")
-    if os.path.exists(env_path):
-        for line in open(env_path):
-            if line.startswith("DATABASE_URL"):
-                return line.strip().split("=", 1)[1]
-    return None
+    # BOM-aware .env reader (see db/env.py) -- the old UTF-8-only inline
+    # parser silently returned None for a UTF-16 .env.
+    from db.env import database_url
+
+    return database_url()
 
 
 class DBLogger:

@@ -242,6 +242,32 @@
 
   footer { text-align: center; color: var(--text-faint); font-size: 11.5px; padding-top: 18px; font-family: var(--font-mono); }
 
+  /* ---------- ready-to-run command cheatsheet ---------- */
+  .cmd-group { margin: 4px 0 18px; }
+  .cmd-group:last-child { margin-bottom: 0; }
+  .cmd-group-title {
+    font: 600 10.5px var(--font-display); text-transform: uppercase; letter-spacing: .08em;
+    color: var(--accent); margin: 0 0 9px; display: flex; align-items: center; gap: 8px;
+  }
+  .cmd-group-title::after { content: ''; flex: 1; height: 1px; background: var(--border-soft); }
+  .cmd-label { font-size: 12px; color: var(--text-dim); margin: 0 0 4px 2px; }
+  .cmd-line {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 8px 10px;
+    background: var(--panel-2); border: 1px solid var(--border-soft); border-radius: var(--radius-sm);
+  }
+  .cmd-line code {
+    flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-family: var(--font-mono);
+    font-size: 11.5px; color: var(--text); background: none; padding: 0;
+  }
+  .cmd-copy {
+    flex: none; appearance: none; border: 1px solid var(--border); background: var(--panel);
+    color: var(--text-faint); font: 600 10px var(--font-body); border-radius: 6px;
+    padding: 4px 9px; cursor: pointer; transition: color .15s, background .15s, border-color .15s;
+  }
+  .cmd-copy:hover { color: var(--accent); border-color: var(--accent); }
+  .cmd-copy.copied { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+  .cmd-note { font-size: 11px; color: var(--text-faint); font-family: var(--font-mono); margin: -3px 0 9px 2px; }
+
   @media (max-width: 520px) {
     .stat-value { font-size: 21px; }
     header { padding-top: max(18px, env(safe-area-inset-top, 0px)); }
@@ -269,6 +295,7 @@
     <button data-tab="analytics">Analytics</button>
     <button data-tab="dataset">Dataset</button>
     <button data-tab="samples">Samples<span class="count" id="samplesCount"></span></button>
+    <button data-tab="commands">Commands</button>
   </nav>
 
   <!-- ================= OVERVIEW ================= -->
@@ -429,6 +456,89 @@
     </div>
   </section>
 
+  <!-- ================= COMMANDS ================= -->
+  <section id="tab-commands" hidden>
+    <div class="grid">
+      <div class="card wide">
+        <div class="card-head">
+          <h2>Ready-to-run cheatsheet <span class="dim">click Copy, paste in the project root</span></h2>
+        </div>
+        <p class="desc">
+          Every command runs from the project root (<code>D_A_GeoFormer\</code>).
+          These use PowerShell separators (<code>;</code>) because that is this machine's shell —
+          on bash use <code>&amp;&amp;</code> instead. <code>DATABASE_URL</code> is read from
+          <code>.env</code> locally and from the Vercel project's environment variables when deployed.
+        </p>
+
+        <div class="cmd-group">
+          <div class="cmd-group-title">1 · Environment</div>
+          <div class="cmd-label">Create and activate a virtual environment</div>
+          <div class="cmd-line"><code>python -m venv .venv; .\.venv\Scripts\Activate.ps1</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">Install Python dependencies</div>
+          <div class="cmd-line"><code>pip install -r requirements.txt</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-note">requirements.txt includes PyTorch, timm, pytest and psycopg2-binary.</div>
+        </div>
+
+        <div class="cmd-group">
+          <div class="cmd-group-title">2 · Data</div>
+          <div class="cmd-label">Download real SpaceNet-8 tiles (public S3, no AWS keys)</div>
+          <div class="cmd-line"><code>python prepare_real_data.py</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">Sync the local dataset into Neon for the dashboard's Dataset tab</div>
+          <div class="cmd-line"><code>python db/sync_dataset_tiles.py --data-dir real_sn8_dataset</code><button class="cmd-copy" type="button">Copy</button></div>
+        </div>
+
+        <div class="cmd-group">
+          <div class="cmd-group-title">3 · Train</div>
+          <div class="cmd-label">Train with automatic checkpoint saving (best.pt / last.pt / epoch_N.pt)</div>
+          <div class="cmd-line"><code>python train.py --data-dir real_sn8_dataset --image-size 256 --epochs 10 --batch-size 2 --lr 2e-4</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">Resume from the last checkpoint</div>
+          <div class="cmd-line"><code>python train.py --data-dir real_sn8_dataset --resume checkpoints/last.pt</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-note">Training also writes epoch rows to Neon when DATABASE_URL is reachable (CSV remains the source of truth).</div>
+        </div>
+
+        <div class="cmd-group">
+          <div class="cmd-group-title">4 · Run</div>
+          <div class="cmd-label">Dashboard (this UI) on http://localhost:8080</div>
+          <div class="cmd-line"><code>python -m uvicorn dashboard.dashboard_server:app --reload --port 8080</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">Flood-detection inference API on http://localhost:8000</div>
+          <div class="cmd-line"><code>python -m uvicorn serve:app --port 8000</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">Single-image demo against checkpoints/best.pt</div>
+          <div class="cmd-line"><code>python demo.py</code><button class="cmd-copy" type="button">Copy</button></div>
+        </div>
+
+        <div class="cmd-group">
+          <div class="cmd-group-title">5 · Verify</div>
+          <div class="cmd-label">Full test suite (same one behind "Run tests now")</div>
+          <div class="cmd-line"><code>python -m pytest tests/ -q</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">Check the dashboard endpoints directly</div>
+          <div class="cmd-line"><code>curl.exe http://localhost:8080/api/config; curl.exe http://localhost:8080/api/runs</code><button class="cmd-copy" type="button">Copy</button></div>
+        </div>
+
+        <div class="cmd-group">
+          <div class="cmd-group-title">6 · Neon Postgres</div>
+          <div class="cmd-label">Create the dashboard tables (safe to re-run)</div>
+          <div class="cmd-line"><code>python db/init_db.py</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">Backfill training_log*.csv into Postgres</div>
+          <div class="cmd-line"><code>python db/migrate_csv_logs.py</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-note">Connection string lives in .env as DATABASE_URL; db/env.py reads it regardless of file encoding.</div>
+        </div>
+
+        <div class="cmd-group">
+          <div class="cmd-group-title">7 · Git + Vercel</div>
+          <div class="cmd-label">Commit and push to the GitHub remote</div>
+          <div class="cmd-line"><code>git add -A; git commit -m "Configure Neon + Vercel deployment"; git push origin main</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">Install the Vercel CLI once, then sign in</div>
+          <div class="cmd-line"><code>npm i -g vercel; vercel login</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">Deploy to production</div>
+          <div class="cmd-line"><code>vercel --prod</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-label">Attach the Neon connection string to the Vercel project</div>
+          <div class="cmd-line"><code>vercel env add DATABASE_URL production</code><button class="cmd-copy" type="button">Copy</button></div>
+          <div class="cmd-note">.vercelignore keeps checkpoints (~844 MB), datasets and .env out of the upload; only api/, dashboard/ and db/ ship.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <footer>Dual-Axis GeoFormer &middot; local dashboard &middot; data from Neon Postgres + real_sn8_dataset_full</footer>
 
 <script>
@@ -465,6 +575,30 @@ document.getElementById('tabNav').addEventListener('click', e => {
   // tab it's already seen.
   target.classList.remove('tab-enter'); void target.offsetWidth; target.classList.add('tab-enter');
   if (btn.dataset.tab === 'analytics') renderAnalytics();
+});
+
+/* ---------------- cheatsheet copy buttons ---------------- */
+document.addEventListener('click', async e => {
+  const btn = e.target.closest('.cmd-copy');
+  if (!btn) return;
+  const code = btn.parentElement.querySelector('code');
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code.textContent.trim());
+    btn.textContent = 'Copied';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+  } catch {
+    // Clipboard API needs a secure context; file:// or plain HTTP on a
+    // non-localhost host can be blocked. Fall back to selecting the text.
+    const range = document.createRange();
+    range.selectNodeContents(code);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    btn.textContent = 'Selected';
+    setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
+  }
 });
 
 function setLive(ok) {

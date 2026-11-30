@@ -48,14 +48,18 @@ app = FastAPI(title="Dual-Axis GeoFormer Dashboard")
 
 
 def _database_url() -> str:
-    url = os.environ.get("DATABASE_URL")
+    # db/env.py decodes .env by BOM (UTF-8 / UTF-16 / legacy cp1252) and lets
+    # the real environment win. The old inline read_text() parser assumed
+    # UTF-8 and silently failed on a UTF-16 .env -- see db/env.py's docstring.
+    import sys
+
+    if str(BASE_DIR) not in sys.path:
+        sys.path.insert(0, str(BASE_DIR))
+    from db.env import database_url
+
+    url = database_url()
     if url:
         return url
-    env_path = BASE_DIR / ".env"
-    if env_path.exists():
-        for line in env_path.read_text().splitlines():
-            if line.startswith("DATABASE_URL"):
-                return line.split("=", 1)[1].strip()
     raise RuntimeError("DATABASE_URL not set and no .env found -- see README for setup")
 
 

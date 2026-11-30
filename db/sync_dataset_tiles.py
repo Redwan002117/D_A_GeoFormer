@@ -25,15 +25,16 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 def _database_url() -> str:
-    url = os.environ.get("DATABASE_URL")
-    if url:
-        return url
-    env_path = BASE_DIR / ".env"
-    if env_path.exists():
-        for line in env_path.read_text().splitlines():
-            if line.startswith("DATABASE_URL"):
-                return line.split("=", 1)[1].strip()
-    raise SystemExit("DATABASE_URL not set and no .env found -- see README / docs/USER_GUIDE.md")
+    import sys
+
+    if str(BASE_DIR) not in sys.path:
+        sys.path.insert(0, str(BASE_DIR))
+    from db.env import database_url
+
+    url = database_url()
+    if not url:
+        raise SystemExit("DATABASE_URL not set and no .env found -- see README / docs/USER_GUIDE.md")
+    return url
 
 
 def main():
