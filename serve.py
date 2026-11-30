@@ -67,8 +67,8 @@ app = FastAPI(
     version="0.1.0",
 )
 
-# Serve the web UI static assets. The UI lives at the root "/" and talks to
-# /health and /predict on the same origin — no terminal needed.
+# Serve the web UI static assets (index.html + any future CSS/JS).
+# The UI lives at the root "/" and talks to /health and /predict on the same origin.
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -114,6 +114,22 @@ def _startup():
 @app.get("/health")
 def health():
     return {"status": "ok", "model_status": _model_status, "device": str(DEVICE)}
+
+
+@app.get("/model-info")
+def model_info():
+    """Structured model metadata for the UI info panel."""
+    params = _model.num_parameters() if _model is not None else None
+    return {
+        "model_type": "geoformer",
+        "parameters": params,
+        "parameters_formatted": f"{params:,}" if params is not None else "–",
+        "device": str(DEVICE),
+        "checkpoint": CHECKPOINT_PATH,
+        "checkpoint_exists": Path(CHECKPOINT_PATH).exists(),
+        "flood_threshold": FLOOD_WARNING_THRESHOLD,
+        "data_source": _model_status.split("trained on:")[-1].strip().rstrip(")") if "trained on:" in _model_status else "unknown",
+    }
 
 
 def _load_image(upload: UploadFile) -> np.ndarray:

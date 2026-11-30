@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dual-Axis GeoFormer — Flood Detection UI</title>
+<title>Dual-Axis GeoFormer — Flood Detection</title>
 <style>
   /* ========== Design tokens ========== */
   :root {
@@ -100,7 +100,7 @@
 
   main {
     padding: 1.5rem;
-    max-width: 1100px;
+    max-width: 1200px;
     margin: 0 auto;
     width: 100%;
     display: grid;
@@ -109,7 +109,7 @@
   }
 
   @media (min-width: 768px) {
-    main { grid-template-columns: 340px 1fr; }
+    main { grid-template-columns: 360px 1fr; }
   }
 
   /* ========== Cards ========== */
@@ -119,6 +119,8 @@
     border-radius: var(--radius);
     box-shadow: var(--shadow);
     overflow: hidden;
+    display: flex;
+    flex-direction: column;
   }
 
   .card-header {
@@ -127,6 +129,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-shrink: 0;
   }
 
   .card-header h3 {
@@ -137,7 +140,36 @@
     letter-spacing: -0.01em;
   }
 
-  .card-body { padding: 1.25rem; }
+  .card-body { padding: 1.25rem; overflow: visible; flex: 1; }
+
+  /* ========== Model info panel ========== */
+  .model-info {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .info-item {
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.75rem;
+  }
+
+  .info-item .label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin-bottom: 0.25rem;
+  }
+  .info-item .value {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text);
+    word-break: break-all;
+  }
 
   /* ========== Upload zone ========== */
   .upload-section { display: grid; gap: 1rem; }
@@ -161,6 +193,7 @@
     transition: all 0.2s;
     background: #fafafa;
     position: relative;
+    flex: 1;
   }
 
   .upload-item:hover { border-color: var(--primary); background: var(--flood-bg); }
@@ -227,6 +260,7 @@
     display: flex;
     gap: 0.75rem;
     align-items: center;
+    flex-wrap: wrap;
   }
 
   .btn {
@@ -308,6 +342,7 @@
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 0.75rem;
+    margin-bottom: 1rem;
   }
 
   @media (min-width: 480px) { .stats-grid { grid-template-columns: repeat(4, 1fr); } }
@@ -329,7 +364,7 @@
   .stat .bar-fill { height: 100%; background: var(--primary); border-radius: 3px; width: 0%; transition: width 0.6s ease; }
   .stat.flooded .bar-fill { background: var(--primary); }
 
-  /* Image comparison */
+  /* Image comparison with split slider */
   .compare-wrap {
     position: relative;
     border-radius: 10px;
@@ -337,24 +372,71 @@
     border: 1px solid var(--border);
     background: #000;
     aspect-ratio: 1 / 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    cursor: ew-resize;
   }
 
   .compare-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .compare-wrap .label {
+  .compare-wrap .labels {
     position: absolute; top: 0.5rem; left: 0.5rem; right: 0.5rem;
     display: flex; justify-content: space-between; pointer-events: none;
+    z-index: 10;
   }
   .compare-wrap .badge {
-    background: rgba(0,0,0,0.6); color: white; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem;
+    background: rgba(0,0,0,0.7); color: white; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem;
+    backdrop-filter: blur(2px);
   }
 
-  .slider-wrap { margin-top: 0.5rem; }
-  .slider-wrap input { width: 100%; cursor: pointer; }
+  /* Split overlay - right side shows prediction */
+  .compare-prediction {
+    position: absolute;
+    top: 0; right: 0;
+    width: 50%; height: 100%;
+    overflow: hidden;
+  }
+  .compare-prediction img {
+    width: 200%; height: 100%;
+    object-fit: cover;
+    transform: translateX(-50%);
+    display: block;
+  }
 
-  /* Result image */
+  .slider-handle {
+    position: absolute;
+    top: 0; left: 50%;
+    width: 4px; height: 100%;
+    background: var(--primary);
+    transform: translateX(-50%);
+    z-index: 20;
+    box-shadow: 0 0 10px rgba(30,127,160,0.6);
+  }
+  .slider-handle::after {
+    content: "";
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 28px; height: 28px;
+    background: var(--primary);
+    border: 3px solid white;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    cursor: ew-resize;
+  }
+
+  .compare-controls {
+    margin-top: 0.75rem;
+    display: flex; align-items: center; gap: 0.75rem;
+  }
+
+  .compare-controls input[type="range"] { width: 100%; accent-color: var(--primary); cursor: ew-resize; }
+
+  .toggle-grid {
+    display: flex; align-items: center; gap: 0.4rem;
+    font-size: 0.8rem; color: var(--muted);
+    cursor: pointer;
+  }
+  .toggle-grid input { accent-color: var(--primary); }
+
+  /* Result image (full width) */
   .result-image-wrap {
     border: 1px solid var(--border);
     border-radius: 10px;
@@ -366,6 +448,7 @@
 
   .download-group {
     display: flex; gap: 0.5rem; margin-top: 1rem;
+    flex-wrap: wrap;
   }
 
   /* ========== History ========== */
@@ -383,7 +466,11 @@
     background: #f8fafc;
     border: 1px solid var(--border);
     border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.15s;
   }
+
+  .history-item:hover { background: #f1f5f9; border-color: var(--primary); }
 
   .history-thumb { width: 56px; height: 56px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
   .history-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -407,7 +494,7 @@
 
   .modal {
     background: var(--card); border-radius: var(--radius);
-    width: 100%; max-width: 460px; max-height: 90vh; overflow-y: auto;
+    width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto;
     box-shadow: var(--shadow-md);
   }
 
@@ -429,6 +516,8 @@
     display: flex; justify-content: space-between; align-items: center;
     padding: 0.75rem 0; border-bottom: 1px solid var(--border);
   }
+
+  .setting-row:last-child { border-bottom: none; }
 
   .setting-row label { font-size: 0.875rem; color: var(--text); }
   .setting-row small { color: var(--muted); font-size: 0.75rem; }
@@ -464,6 +553,11 @@
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+  .empty-state {
+    text-align: center; color: var(--muted); padding: 3rem 1rem;
+  }
+  .empty-state svg { width: 64px; height: 64px; color: var(--border); margin-bottom: 1rem; }
+
   @media (prefers-reduced-motion: reduce) {
     * { animation: none !important; transition: none !important; }
   }
@@ -491,13 +585,33 @@
       <div class="card-body">
         <div class="card-header"><h3>Upload Images</h3></div>
 
+        <!-- Model info -->
+        <div class="model-info" id="modelInfo" style="display:none;">
+          <div class="info-item">
+            <div class="label">Parameters</div>
+            <div class="value" id="infoParams">–</div>
+          </div>
+          <div class="info-item">
+            <div class="label">Trained on</div>
+            <div class="value" id="infoDataSource">–</div>
+          </div>
+          <div class="info-item">
+            <div class="label">Device</div>
+            <div class="value" id="infoDevice">–</div>
+          </div>
+          <div class="info-item">
+            <div class="label">Model type</div>
+            <div class="value" id="infoModelType">–</div>
+          </div>
+        </div>
+
         <div class="upload-section">
           <div class="upload-pair">
             <div class="upload-item" id="dropPre" data-kind="pre">
               <input type="file" id="filePre" accept="image/*" onchange="handleFile(this, 'pre')">
               <div class="upload-label">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" x2="3"/></svg>
-                <span>Pre-event image</span>
+                <span>Pre-event</span>
               </div>
               <div class="file-name" id="namePre">No file chosen</div>
               <div class="preview-thumb"><img id="thumbPre" src=""></div>
@@ -508,7 +622,7 @@
               <input type="file" id="filePost" accept="image/*" onchange="handleFile(this, 'post')">
               <div class="upload-label">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" x2="3"/></svg>
-                <span>Post-event image</span>
+                <span>Post-event</span>
               </div>
               <div class="file-name" id="namePost">No file chosen</div>
               <div class="preview-thumb"><img id="thumbPost" src=""></div>
@@ -520,6 +634,7 @@
             <button class="btn btn-primary" id="btnPredict" onclick="runPrediction()" disabled>
               <span id="btnLabel">Run Detection</span>
               <span class="spinner hidden" id="btnSpinner"></span>
+              <span id="kbHint" style="font-size:0.7rem; opacity:0.8;">(Ctrl+Enter)</span>
             </button>
             <button class="btn btn-ghost" onclick="clearAll()" id="btnClear" disabled>Clear</button>
           </div>
@@ -547,22 +662,30 @@
         </div>
 
         <div class="results" id="resultsPanel">
-          <div style="grid-column: 1 / -1; display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <div style="grid-column: 1 / -1; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
             <button class="btn btn-ghost" onclick="toggleCompare()" id="btnCompare">Compare view</button>
             <button class="btn btn-ghost" onclick="downloadResult()" id="btnDownload">Download overlay</button>
+            <button class="btn btn-ghost" onclick="downloadReport()" id="btnReport">Download report</button>
           </div>
 
           <div class="compare-wrap hidden" id="compareWrap">
-            <img id="imgPre" src="">
-            <img id="imgPost" src="">
-            <img id="imgPred" src="" style="position:absolute; inset:0; object-fit:cover;">
-            <div class="label">
+            <img id="imgPre" src="" alt="Pre-event">
+            <img id="imgPost" src="" alt="Post-event">
+            <div class="compare-prediction">
+              <img id="imgPred" src="" alt="Prediction">
+            </div>
+            <div class="slider-handle"></div>
+            <div class="labels">
               <span class="badge">Pre-event</span>
               <span class="badge">Post-event</span>
-              <span class="badge">Prediction</span>
+              <span class="badge">Prediction (right side)</span>
             </div>
-            <div class="slider-wrap">
+            <div class="compare-controls">
               <input type="range" min="0" max="100" value="50" id="compareSlider" oninput="applyCompare()">
+              <label class="toggle-grid">
+                <input type="checkbox" id="toggleGrid" onchange="toggleGridOverlay()">
+                Show grid
+              </label>
             </div>
           </div>
 
@@ -581,7 +704,10 @@
         <button class="btn btn-ghost" style="padding:0.4rem 0.75rem; font-size:0.8rem;" onclick="clearHistory()">Clear history</button>
       </div>
       <div class="card-body history" id="historyList">
-        <div class="history-empty">No detections yet. Upload a pre/post pair to get started.</div>
+        <div class="empty-state">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M9 12l2 2 4-4"/><path d="M12 3v18"/></svg>
+          <div>No detections yet. Upload a pre/post pair to get started.</div>
+        </div>
       </div>
     </div>
   </main>
@@ -622,6 +748,12 @@
           <input type="checkbox" id="setAutoRun" checked>
         </label>
       </div>
+      <div class="setting-row">
+        <span><strong>Show confidence grid</strong></span>
+        <label style="display:flex; align-items:center; gap:0.4rem;">
+          <input type="checkbox" id="setShowGrid" checked>
+        </label>
+      </div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="closeSettings()">Cancel</button>
@@ -646,8 +778,12 @@ const state = {
     threshold: 5,
     apiUrl: '/predict',
     autoRun: true,
+    showGrid: true,
   },
   apiBase: window.location.origin,
+  modelInfo: null,
+  isComparing: false,
+  compareX: 50,
 };
 
 const els = {
@@ -676,6 +812,7 @@ const els = {
   imgPred: document.getElementById('imgPred'),
   imgResult: document.getElementById('imgResult'),
   compareSlider: document.getElementById('compareSlider'),
+  sliderHandle: document.querySelector('.slider-handle'),
   statFlooded: document.getElementById('statFlooded'),
   statBuilding: document.getElementById('statBuilding'),
   statRoad: document.getElementById('statRoad'),
@@ -685,23 +822,62 @@ const els = {
   barRoad: document.getElementById('barRoad'),
   barBackground: document.getElementById('barBackground'),
   historyList: document.getElementById('historyList'),
-  historyEmpty: document.querySelector('.history-empty'),
   settingsModal: document.getElementById('settingsModal'),
   setThreshold: document.getElementById('setThreshold'),
   setThresholdVal: document.getElementById('setThresholdVal'),
   setApiUrl: document.getElementById('setApiUrl'),
   setAutoRun: document.getElementById('setAutoRun'),
+  setShowGrid: document.getElementById('setShowGrid'),
   toast: document.getElementById('toast'),
+  modelInfo: document.getElementById('modelInfo'),
+  infoParams: document.getElementById('infoParams'),
+  infoDataSource: document.getElementById('infoDataSource'),
+  infoDevice: document.getElementById('infoDevice'),
+  infoModelType: document.getElementById('infoModelType'),
 };
 
 let compareActive = false;
+let compareDragging = false;
 
 /* ========== Init ========== */
 async function init() {
   loadSettings();
   loadHistory();
   await checkHealth();
+  await fetchModelInfo();
   setInterval(checkHealth, 30000);
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      if (!els.btnPredict.disabled) runPrediction();
+    }
+    if (e.key === 'Escape') {
+      closeSettings();
+    }
+  });
+
+  // Compare slider interaction
+  const slider = els.compareWrap;
+  const handle = els.sliderHandle;
+
+  function setComparePosition(clientX) {
+    const rect = slider.getBoundingClientRect();
+    let x = ((clientX - rect.left) / rect.width) * 100;
+    x = Math.max(0, Math.min(100, x));
+    state.compareX = x;
+    applyCompareFromState();
+  }
+
+  handle.addEventListener('mousedown', (e) => { compareDragging = true; e.preventDefault(); });
+  window.addEventListener('mousemove', (e) => { if (compareDragging) setComparePosition(e.clientX); });
+  window.addEventListener('mouseup', () => { compareDragging = false; });
+
+  slider.addEventListener('click', (e) => {
+    if (e.target === handle || e.target === handle.parentElement) return;
+    setComparePosition(e.clientX);
+  });
 }
 
 async function checkHealth() {
@@ -722,6 +898,20 @@ async function checkHealth() {
     els.healthText.textContent = 'API unreachable — start `uvicorn serve:app`';
     els.healthStatus.className = 'status err';
   }
+}
+
+async function fetchModelInfo() {
+  try {
+    const res = await fetch(`${state.apiBase}/model-info`, { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.parameters_formatted) els.infoParams.textContent = data.parameters_formatted;
+      if (data.model_type) els.infoModelType.textContent = data.model_type;
+      if (data.data_source) els.infoDataSource.textContent = data.data_source;
+      if (data.device) els.infoDevice.textContent = data.device;
+      els.modelInfo.style.display = 'grid';
+    }
+  } catch (e) { /* ignore */ }
 }
 
 /* ========== File handling ========== */
@@ -798,6 +988,7 @@ function clearAll() {
   els.compareWrap.classList.add('hidden');
   compareActive = false;
   state.lastResult = null;
+  els.compareWrap.classList.add('hidden');
 }
 
 /* ========== Prediction (non-blocking) ========== */
@@ -812,7 +1003,7 @@ async function runPrediction() {
     formData.append('post', state.postFile);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 120000);
+    const timeoutId = setTimeout(() => controller.abort(), 180000);
 
     const res = await fetch(`${state.apiBase}${state.settings.apiUrl}`, {
       method: 'POST',
@@ -829,6 +1020,8 @@ async function runPrediction() {
     const data = await res.json();
     renderResult(data);
     addToHistory(data);
+    // Scroll to results
+    els.resultsPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
     if (err.name === 'AbortError') {
       showToast('Request timed out. Try smaller images or check the server.');
@@ -885,6 +1078,7 @@ function renderResult(data) {
     els.imgPred.src = imgSrc;
   }
 
+  // Panel visibility
   els.resultsPanel.classList.add('show');
   els.compareWrap.classList.add('hidden');
   compareActive = false;
@@ -903,20 +1097,36 @@ function setStat(valEl, barEl, pct) {
   }
 }
 
-/* ========== Compare view ========== */
+/* ========== Compare view (split slider) ========== */
 function toggleCompare() {
   compareActive = !compareActive;
-  els.compareWrap.classList.toggle('hidden', !compareActive);
   if (compareActive) {
+    els.compareWrap.classList.remove('hidden');
     els.imgPre.src = state.preUrl;
     els.imgPost.src = state.postUrl;
-    applyCompare();
+    applyCompareFromState();
+  } else {
+    els.compareWrap.classList.add('hidden');
   }
 }
 
+function applyCompareFromState() {
+  const x = state.compareX;
+  els.compareSlider.value = x;
+  els.sliderHandle.style.left = `${x}%`;
+  const predEl = document.querySelector('.compare-prediction');
+  predEl.style.width = `${100 - x}%`;
+  predEl.style.clipPath = `polygon(${x}% 0, 100% 0, 100% 100%, ${x}% 100%)`;
+}
+
 function applyCompare() {
-  const opacity = els.compareSlider.value / 100;
-  els.imgPred.style.opacity = opacity;
+  state.compareX = parseInt(els.compareSlider.value, 10) || 50;
+  applyCompareFromState();
+}
+
+function toggleGridOverlay() {
+  // Grid overlay handled via CSS could be added; for now toggle a visual class
+  els.compareWrap.classList.toggle('show-grid');
 }
 
 /* ========== Download ========== */
@@ -925,6 +1135,28 @@ function downloadResult() {
   const link = document.createElement('a');
   link.download = `geoformer-prediction-${Date.now()}.png`;
   link.href = 'data:image/png;base64,' + state.lastResult.overlay_png_base64;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+function downloadReport() {
+  if (!state.lastResult) return;
+  const data = state.lastResult;
+  const report = {
+    timestamp: new Date().toISOString(),
+    model_status: data.model_status || 'unknown',
+    flood_detected: data.flood_detected,
+    flood_percentage: data.flood_percentage,
+    severity: data.severity,
+    warning: data.warning,
+    class_pixel_fractions: data.class_pixel_fractions,
+    threshold: state.settings.threshold,
+  };
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+  const link = document.createElement('a');
+  link.download = `geoformer-report-${Date.now()}.json`;
+  link.href = URL.createObjectURL(blob);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -948,13 +1180,13 @@ function addToHistory(data) {
 
 function renderHistory() {
   if (state.history.length === 0) {
-    els.historyEmpty.style.display = 'block';
+    document.querySelector('.empty-state').style.display = 'block';
     Array.from(els.historyList.children).forEach(c => {
-      if (c !== els.historyEmpty) c.remove();
+      if (!c.classList.contains('empty-state')) c.remove();
     });
     return;
   }
-  els.historyEmpty.style.display = 'none';
+  document.querySelector('.empty-state').style.display = 'none';
   els.historyList.innerHTML = '';
 
   state.history.forEach(entry => {
@@ -995,6 +1227,7 @@ function openSettings() {
   els.setThresholdVal.textContent = state.settings.threshold + '%';
   els.setApiUrl.value = state.settings.apiUrl;
   els.setAutoRun.checked = state.settings.autoRun;
+  els.setShowGrid.checked = state.settings.showGrid;
   els.settingsModal.classList.add('open');
 }
 
@@ -1006,6 +1239,7 @@ function saveSettings() {
   state.settings.threshold = parseInt(els.setThreshold.value, 10) || 5;
   state.settings.apiUrl = els.setApiUrl.value.trim() || '/predict';
   state.settings.autoRun = els.setAutoRun.checked;
+  state.settings.showGrid = els.setShowGrid.checked;
   saveSettingsToStorage();
   closeSettings();
   showToast('Settings saved.');
