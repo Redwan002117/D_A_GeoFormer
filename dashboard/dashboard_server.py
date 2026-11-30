@@ -26,10 +26,12 @@ VERCEL env var on every deployment) -- nothing to configure by hand.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
-import shutil
+import sys
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -65,6 +67,29 @@ def _database_url() -> str:
 
 def get_conn():
     return psycopg2.connect(_database_url())
+
+
+def _storage_backend() -> str:
+    """'blob' when a Vercel Blob store is wired up, otherwise 'local'."""
+    if str(BASE_DIR) not in sys.path:
+        sys.path.insert(0, str(BASE_DIR))
+    try:
+        from db import storage
+
+        return "blob" if storage.blob_enabled() else "local"
+    except Exception:  # noqa: BLE001 - storage is optional, never break reads
+        return "local"
+
+
+def _checkpoint_path() -> Path:
+    return Path(os.environ.get("GEOFORMER_CHECKPOINT", str(BASE_DIR / "checkpoints" / "best.pt")))
+
+
+def _inference_enabled() -> bool:
+    # PyTorch + the checkpoint only exist on the machine that trains, never in
+    # the deliberately lightweight Vercel function. Uploads there are still
+    # accepted (they land in Blob) and stay 'pending' for process_samples.py.
+    return not IS_VERCEL and _checkpoint_path().exists()
 
 
 def _safe_upload_filename(filename: str | None) -> str:
@@ -275,8 +300,22 @@ def best_stats():
 def config():
     """Tells the frontend what this deployment can actually do, so it can
     hide/disable the upload form instead of offering something that will
-    fail -- see IS_VERCEL above."""
-    return JSONResponse({"uploads_enabled": not IS_VERCEL, "test_status_enabled": not IS_VERCEL})
+    fail.
+
+    Uploads need somewhere durable to go: a connected Vercel Blob store works
+    on Vercel too, while the local filesystem only works off-Vercel. Live
+    inference additionally needs PyTorch + the checkpoint, which only exist on
+    the training machine -- so a Vercel upload is stored and left 'pending'
+    for `dashboard/process_samples.py` rather than pretending to run here.
+    """
+    backend = _storage_backend()
+    return JSONResponse({
+        "uploads_enabled": backend == "blob" or not IS_VERCEL,
+        "test_status_enabled": not IS_VERCEL,
+        "inference_enabled": _inference_enabled(),
+        "storage": backend,
+        "checkpoint": str(_checkpoint_path()),
+    })
 
 
 @app.get("/api/test-status")
@@ -321,19 +360,35 @@ def test_status():
 
 @app.get("/api/dataset")
 def dataset_stats():
-    """Tile counts by AOI. Tries Postgres first (db/sync_dataset_tiles.py --
-    works from anywhere, including a deployment with no access to the local
-    dataset directory, e.g. Vercel) and falls back to reading
-    real_sn8_dataset_full/index.json directly if that table is empty (so a
-    fresh local checkout works before anyone's run the sync script)."""
+    """Tile counts by AOI, plus the real held-out (validation) count.
+
+    Tries Postgres first (db/sync_dataset_tiles.py -- works from anywhere,
+    including a deployment with no access to the local dataset directory, e.g.
+    Vercel) and falls back to reading real_sn8_dataset_full/index.json
+    directly if that table is empty (so a fresh local checkout works before
+    anyone's run the sync script). The val split is the same md5-of-tile_id
+    rule as SpaceNet8Dataset.split(), never a hardcoded number.
+    """
     conn = get_conn()
     try:
         cur = conn.cursor()
-        cur.execute("SELECT aoi, COUNT(*) FROM dataset_tiles GROUP BY aoi ORDER BY 2 DESC")
+        cur.execute(
+            """
+            SELECT aoi, COUNT(*) AS n,
+                   COUNT(*) FILTER (WHERE split = 'val') AS n_val
+            FROM dataset_tiles GROUP BY aoi ORDER BY 2 DESC
+            """
+        )
         rows = cur.fetchall()
         if rows:
-            by_aoi = {aoi: n for aoi, n in rows}
-            return JSONResponse({"total_tiles": sum(by_aoi.values()), "by_aoi": by_aoi, "source": "postgres"})
+            by_aoi = {aoi: n for aoi, n, _ in rows}
+            held_out = sum(n_val for _, _, n_val in rows)
+            return JSONResponse({
+                "total_tiles": sum(by_aoi.values()),
+                "held_out_tiles": held_out,
+                "by_aoi": by_aoi,
+                "source": "postgres",
+            })
     finally:
         conn.close()
 
@@ -346,6 +401,7 @@ def dataset_stats():
         )
     data = json.loads(index_path.read_text())
     by_aoi: dict[str, int] = {}
+    held_out = 0
     for entry in data:
         # BUG THIS WORKS AROUND: the earliest 202 tiles (Germany_Training_Public)
         # were downloaded before prepare_real_data.py started recording an
@@ -356,66 +412,117 @@ def dataset_stats():
         # lumping them into an opaque "unknown" bucket.
         aoi = entry.get("aoi", "Germany_Training_Public (legacy entry, predates the aoi field)")
         by_aoi[aoi] = by_aoi.get(aoi, 0) + 1
-    return JSONResponse({"total_tiles": len(data), "by_aoi": by_aoi, "source": "local_index_json"})
+        tile_id = entry.get("tile_id", entry["pre"])
+        if (int(hashlib.md5(str(tile_id).encode()).hexdigest(), 16) % 10_000) < 1_000:
+            held_out += 1
+    return JSONResponse({
+        "total_tiles": len(data),
+        "held_out_tiles": held_out,
+        "by_aoi": by_aoi,
+        "source": "local_index_json",
+    })
 
 
 @app.post("/api/samples")
 async def submit_sample(pre: UploadFile = File(...), post: UploadFile = File(...)):
-    if IS_VERCEL:
-        # /tmp exists on Vercel (so the app itself doesn't crash on import --
-        # see SAMPLES_DIR above) but it's per-invocation and NOT shared
-        # across requests or instances -- a file saved here can vanish
-        # before dashboard/process_samples.py (which needs a real
-        # filesystem + the checkpoint + PyTorch anyway) ever gets to read
-        # it. Refuse cleanly here rather than accept an upload that quietly
-        # disappears -- see docs/VERCEL_DEPLOYMENT.md for the real path
-        # (run the dashboard locally, or point uploads at real object
-        # storage -- not built here, named honestly as future work).
+    """Accept a pre/post image pair, store it durably, and (when possible) run
+    live inference.
+
+    Storage is Vercel Blob when connected -- that works from the deployed
+    function too, unlike the old code's blanket "no persistent storage on
+    Vercel" refusal. Inference still only runs where PyTorch + the checkpoint
+    exist; otherwise the sample is stored and left 'pending' with a note to
+    run `python dashboard/process_samples.py`.
+    """
+    backend = _storage_backend()
+    if backend == "local" and IS_VERCEL:
         raise HTTPException(
             501,
-            "Sample uploads aren't supported on this deployment (no persistent storage here). "
-            "Run the dashboard locally (see docs/VERCEL_DEPLOYMENT.md) to submit new samples.",
+            "Sample uploads need object storage on this deployment. Connect a Vercel Blob "
+            "store (`vercel storage connect <store>`) or run the dashboard locally.",
         )
+
     sample_uuid = uuid.uuid4().hex[:12]
-    pre_path = SAMPLES_DIR / f"{sample_uuid}_pre_{_safe_upload_filename(pre.filename)}"
-    post_path = SAMPLES_DIR / f"{sample_uuid}_post_{_safe_upload_filename(post.filename)}"
-    with pre_path.open("wb") as f:
-        shutil.copyfileobj(pre.file, f)
-    with post_path.open("wb") as f:
-        shutil.copyfileobj(post.file, f)
+    pre_name = f"{sample_uuid}_pre_{_safe_upload_filename(pre.filename)}"
+    post_name = f"{sample_uuid}_post_{_safe_upload_filename(post.filename)}"
+    pre_bytes = await pre.read()
+    post_bytes = await post.read()
+
+    if backend == "blob":
+        from db import storage
+
+        pre_ref = storage.upload_bytes(
+            pre_bytes, f"samples/{pre_name}", content_type=pre.content_type or "application/octet-stream"
+        )
+        post_ref = storage.upload_bytes(
+            post_bytes, f"samples/{post_name}", content_type=post.content_type or "application/octet-stream"
+        )
+        pre_path = post_path = None
+    else:
+        pre_path = SAMPLES_DIR / pre_name
+        post_path = SAMPLES_DIR / post_name
+        pre_path.write_bytes(pre_bytes)
+        post_path.write_bytes(post_bytes)
+        pre_ref = str(pre_path.relative_to(BASE_DIR))
+        post_ref = str(post_path.relative_to(BASE_DIR))
 
     # Live inference, right here in the request -- not a "submit now, run
     # `process_samples.py` manually later" batch job. Best-effort: any
     # failure (no checkpoint yet, a corrupt image, an OOM on a huge upload)
-    # leaves the sample 'pending' with the real error recorded, rather than
-    # failing the whole upload -- `python dashboard/process_samples.py`
-    # remains a working fallback/backfill path for exactly that case.
+    # leaves the sample 'pending' with the real reason recorded, rather than
+    # failing the whole upload. `python dashboard/process_samples.py` remains
+    # the worker path for samples stored from a deployment without torch.
     status, checkpoint_used, result_json, result_image, error_message = "pending", None, None, None, None
-    try:
-        from dashboard.inference import run_inference, CHECKPOINT_PATH  # noqa: PLC0415
-        result_json, png_bytes = run_inference(pre_path, post_path, CHECKPOINT_PATH)
-        overlay_path = SAMPLES_DIR / f"{sample_uuid}_overlay.png"
-        overlay_path.write_bytes(png_bytes)
-        status = "processed"
-        checkpoint_used = str(CHECKPOINT_PATH)
-        result_image = str(overlay_path.relative_to(BASE_DIR))
-    except FileNotFoundError:
-        error_message = f"No checkpoint at {os.environ.get('GEOFORMER_CHECKPOINT', 'checkpoints/best.pt')} yet"
-    except Exception as e:  # noqa: BLE001 - live inference must never break the upload itself
-        error_message = str(e)
+    if _inference_enabled():
+        tmp_dir = None
+        try:
+            from dashboard.inference import run_inference, CHECKPOINT_PATH  # noqa: PLC0415
+
+            if backend == "blob":
+                tmp_dir = tempfile.TemporaryDirectory()
+                pre_path = Path(tmp_dir.name) / pre_name
+                post_path = Path(tmp_dir.name) / post_name
+                pre_path.write_bytes(pre_bytes)
+                post_path.write_bytes(post_bytes)
+
+            result_json, png_bytes = run_inference(pre_path, post_path, CHECKPOINT_PATH)
+            overlay_name = f"{sample_uuid}_overlay.png"
+            if backend == "blob":
+                from db import storage  # noqa: PLC0415
+
+                result_image = storage.upload_bytes(png_bytes, f"samples/{overlay_name}", content_type="image/png")
+            else:
+                overlay_path = SAMPLES_DIR / overlay_name
+                overlay_path.write_bytes(png_bytes)
+                result_image = str(overlay_path.relative_to(BASE_DIR))
+            status = "processed"
+            checkpoint_used = str(CHECKPOINT_PATH)
+        except FileNotFoundError:
+            error_message = f"No checkpoint at {_checkpoint_path()} yet"
+        except Exception as e:  # noqa: BLE001 - live inference must never break the upload itself
+            error_message = str(e)
+        finally:
+            if tmp_dir is not None:
+                tmp_dir.cleanup()
+    else:
+        error_message = (
+            "Stored; live inference isn't available here. "
+            "Run `python dashboard/process_samples.py` on the training machine to process it."
+        )
 
     conn = get_conn()
     try:
         cur = conn.cursor()
         cur.execute(
             """
-            INSERT INTO samples (pre_filename, post_filename, status, checkpoint_used,
+            INSERT INTO samples (pre_filename, post_filename, storage, status, checkpoint_used,
                                   result_json, result_image, error_message, processed_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, CASE WHEN %s = 'processed' THEN now() ELSE NULL END)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s,
+                    CASE WHEN %s = 'processed' THEN now() ELSE NULL END)
             RETURNING id
             """,
-            (str(pre_path.relative_to(BASE_DIR)), str(post_path.relative_to(BASE_DIR)), status,
-             checkpoint_used, json.dumps(result_json) if result_json else None, result_image,
+            (pre_ref, post_ref, backend, status, checkpoint_used,
+             json.dumps(result_json) if result_json else None, result_image,
              error_message, status),
         )
         sample_id = cur.fetchone()[0]
@@ -425,12 +532,21 @@ async def submit_sample(pre: UploadFile = File(...), post: UploadFile = File(...
 
     if status == "processed":
         note = "Live detection complete."
+    elif backend == "blob" and not IS_VERCEL:
+        note = (f"Stored in object storage, but live detection couldn't run ({error_message}). "
+                "Run `python dashboard/process_samples.py` once a checkpoint is available.")
     else:
-        note = (f"Saved, but live detection couldn't run ({error_message}). "
-                 "Run `python dashboard/process_samples.py` once a checkpoint is available.")
-    return JSONResponse({"sample_id": sample_id, "status": status, "result": result_json,
-                          "result_image": f"/uploads/{Path(result_image).name}" if result_image else None,
-                          "note": note})
+        note = error_message
+    return JSONResponse({
+        "sample_id": sample_id,
+        "status": status,
+        "storage": backend,
+        "result": result_json,
+        "result_image": result_image if (result_image or "").startswith("http") else (
+            f"/uploads/{Path(result_image).name}" if result_image else None
+        ),
+        "note": note,
+    })
 
 
 @app.get("/api/samples")
@@ -445,18 +561,40 @@ def list_samples():
             for key in ("submitted_at", "processed_at"):
                 if row.get(key) is not None:
                     row[key] = row[key].isoformat()
-            # BUG THIS FIXES: result_image is stored as a filesystem path
-            # relative to BASE_DIR (e.g. "dashboard/sample_uploads/x.png"),
-            # not a URL -- the /uploads mount below serves SAMPLES_DIR's
-            # contents at /uploads/<filename>, a different prefix entirely.
-            # Handing the raw DB value straight to the frontend's <img src>
-            # produced a real 404/broken image (confirmed in-browser: the
-            # gallery rendered a broken-image icon, requesting
-            # /dashboard/sample_uploads/... instead of /uploads/...) even
-            # though POST /api/samples's own response already did this
-            # conversion correctly -- the two endpoints had silently drifted.
-            if row.get("result_image"):
+            # result_image is either a Blob URL (stored by a deployment / a
+            # local run with storage configured) or a filesystem path relative
+            # to BASE_DIR (older rows, or offline local mode). Only the latter
+            # needs rewriting to the /uploads mount -- absolute URLs are
+            # already directly renderable by <img src>.
+            if row.get("result_image") and not str(row["result_image"]).startswith(("http://", "https://")):
                 row["result_image"] = f"/uploads/{Path(row['result_image']).name}"
+            rows.append(row)
+        return JSONResponse(rows)
+    finally:
+        conn.close()
+
+
+@app.get("/api/artifacts")
+def list_artifacts():
+    """Training artifacts (checkpoints, logs, plots) uploaded to object storage."""
+    conn = get_conn()
+    try:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        try:
+            cur.execute(
+                """
+                SELECT id, run_id, run_name, kind, filename, url, size_bytes, created_at
+                FROM artifacts ORDER BY created_at DESC, id DESC LIMIT 200
+                """
+            )
+        except psycopg2.errors.UndefinedTable:
+            conn.rollback()
+            return JSONResponse([])
+        rows = []
+        for r in cur.fetchall():
+            row = dict(r)
+            if row.get("created_at") is not None:
+                row["created_at"] = row["created_at"].isoformat()
             rows.append(row)
         return JSONResponse(rows)
     finally:

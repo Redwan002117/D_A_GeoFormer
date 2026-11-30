@@ -24,9 +24,19 @@ Authorize with `/mcps` in OpenCode, then `/reload` if tools don't appear.
 - dashboard: python -m uvicorn dashboard.dashboard_server:app --port 8080
 - infer api: python -m uvicorn serve:app --port 8000
 - train:     python train.py --data-dir real_sn8_dataset --image-size 256 --epochs 10 --batch-size 2 --lr 2e-4
+- train+upload: same + --upload-artifacts [--upload-epoch-checkpoints]
+- artifacts: python db/upload_artifacts.py [--all-checkpoints] [--dry-run]
+- samples:   python dashboard/process_samples.py
 - tests:     python -m pytest tests/ -q
 
 ## Deployment
 - host: Vercel, Python runtime via @vercel/python (api/index.py)
 - database: Neon Postgres, DATABASE_URL in Vercel project settings
-- upload filter: .vercelignore (checkpoints ~844 MB excluded)
+- storage: Vercel Blob store `geoformer-artifacts` (public), connected to
+  production/preview/development; BLOB_READ_WRITE_TOKEN comes from there.
+  Layout: samples/ for uploads + overlays, runs/<run-name>/ for training files.
+- local env: `.env` holds the production-primary DATABASE_URL; `.env.local`
+  holds only BLOB_READ_WRITE_TOKEN (vercel env pull may re-add a dev-branch
+  DATABASE_URL -- remove it, or the local worker writes to a branch production
+  never reads).
+- upload filter: .vercelignore (checkpoints ~844 MB excluded; they go to Blob)

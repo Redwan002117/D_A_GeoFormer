@@ -28,6 +28,9 @@ def main():
     conn = psycopg2.connect(_database_url())
     cur = conn.cursor()
     cur.execute((BASE_DIR / "db" / "schema.sql").read_text())
+    # CREATE TABLE IF NOT EXISTS won't add a column to a table that already
+    # exists (this DB predates the storage column), so migrate explicitly.
+    cur.execute("ALTER TABLE samples ADD COLUMN IF NOT EXISTS storage TEXT NOT NULL DEFAULT 'local'")
     conn.commit()
     cur.execute("SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY 1;")
     tables = [r[0] for r in cur.fetchall()]

@@ -55,17 +55,36 @@ CREATE INDEX IF NOT EXISTS idx_epoch_logs_run_id ON epoch_logs(run_id);
 
 CREATE TABLE IF NOT EXISTS samples (
     id              SERIAL PRIMARY KEY,
-    pre_filename    TEXT NOT NULL,
-    post_filename   TEXT NOT NULL,
+    pre_filename    TEXT NOT NULL,   -- local path or Blob URL (see storage column)
+    post_filename   TEXT NOT NULL,   -- local path or Blob URL
+    storage         TEXT NOT NULL DEFAULT 'local',  -- 'local' | 'blob'
     status          TEXT NOT NULL DEFAULT 'pending',  -- pending | processed | failed
     submitted_by    TEXT,
     checkpoint_used TEXT,
     result_json     JSONB,           -- per-class prediction coverage / summary once processed
-    result_image    TEXT,            -- path to saved prediction panel, once processed
+    result_image    TEXT,            -- local path or Blob URL of the prediction panel
     error_message   TEXT,
     submitted_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     processed_at    TIMESTAMPTZ
 );
+
+-- Training outputs uploaded to object storage by db/upload_artifacts.py (or
+-- `train.py --upload-artifacts`). Keeping a row per uploaded file means the
+-- dashboard can list what is actually in the bucket instead of guessing from
+-- local disk state.
+CREATE TABLE IF NOT EXISTS artifacts (
+    id          SERIAL PRIMARY KEY,
+    run_id      INTEGER REFERENCES training_runs(id) ON DELETE SET NULL,
+    run_name    TEXT,
+    kind        TEXT NOT NULL,      -- checkpoint | log | plot | other
+    filename    TEXT NOT NULL,
+    url         TEXT NOT NULL,
+    size_bytes  BIGINT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (url)
+);
+
+CREATE INDEX IF NOT EXISTS idx_artifacts_run_id ON artifacts(run_id);
 
 CREATE TABLE IF NOT EXISTS dataset_tiles (
     id          SERIAL PRIMARY KEY,

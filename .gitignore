@@ -17,7 +17,7 @@ checkpoints_baseline/
 real_sn8_dataset_full/
 
 # Dashboard: DB credentials and user-submitted images never get committed
-.env
+.env*
 .vercel/
 dashboard/sample_uploads/
 

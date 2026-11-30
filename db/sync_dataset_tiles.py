@@ -14,6 +14,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -40,6 +41,9 @@ def _database_url() -> str:
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--data-dir", default="real_sn8_dataset_full")
+    p.add_argument("--val-fraction", type=float, default=0.1,
+                   help="Must match SpaceNet8Dataset.split()'s val_fraction so the "
+                        "dashboard's held-out count reflects the real training split.")
     args = p.parse_args()
 
     index_path = BASE_DIR / args.data_dir / "index.json"
@@ -63,26 +67,32 @@ def main():
         has_building = counts.get("1", 0) > 0
         has_road = counts.get("2", 0) > 0
         has_flooded = counts.get("3", 0) > 0
-        writes.append((aoi, tile_id, has_building, has_road, has_flooded))
+        # Identical hashing rule to SpaceNet8Dataset.split() (dataset.py) so
+        # the dashboard can report the REAL held-out tile count instead of a
+        # hardcoded number that goes stale when the dataset grows.
+        h = int(hashlib.md5(str(tile_id).encode()).hexdigest(), 16)
+        split = "val" if (h % 10_000) < int(args.val_fraction * 10_000) else "train"
+        writes.append((aoi, tile_id, split, has_building, has_road, has_flooded))
 
-    for aoi, tile_id, has_building, has_road, has_flooded in writes:
+    for aoi, tile_id, split, has_building, has_road, has_flooded in writes:
         cur.execute(
             """
-            INSERT INTO dataset_tiles (aoi, tile_id, has_building, has_road, has_flooded)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO dataset_tiles (aoi, tile_id, split, has_building, has_road, has_flooded)
+            VALUES (%s, %s, %s, %s, %s, %s)
             ON CONFLICT (aoi, tile_id) DO UPDATE SET
+                split = EXCLUDED.split,
                 has_building = EXCLUDED.has_building,
                 has_road = EXCLUDED.has_road,
                 has_flooded = EXCLUDED.has_flooded
             """,
-            (aoi, tile_id, has_building, has_road, has_flooded),
+            (aoi, tile_id, split, has_building, has_road, has_flooded),
         )
     conn.commit()
 
-    cur.execute("SELECT aoi, COUNT(*) FROM dataset_tiles GROUP BY aoi ORDER BY 2 DESC")
+    cur.execute("SELECT aoi, COUNT(*), COUNT(*) FILTER (WHERE split = 'val') FROM dataset_tiles GROUP BY aoi ORDER BY 2 DESC")
     print(f"Synced {len(writes)} tiles from {index_path}:")
-    for aoi, n in cur.fetchall():
-        print(f"  {aoi}: {n}")
+    for aoi, n, n_val in cur.fetchall():
+        print(f"  {aoi}: {n} tiles ({n_val} held out for validation)")
     conn.close()
 
 

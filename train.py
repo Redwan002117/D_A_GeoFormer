@@ -341,6 +341,12 @@ def main():
                          "right after --resume) can't erase the only recoverable checkpoint.")
     p.add_argument("--resume", type=str, default=None, help="Path to a checkpoint to resume from")
     p.add_argument("--log-csv", type=str, default="training_log.csv")
+    p.add_argument("--upload-artifacts", action="store_true",
+                   help="After training, upload best.pt/last.pt, the CSV log and plots to the "
+                        "connected Vercel Blob store (BLOB_READ_WRITE_TOKEN). No-op with a warning "
+                        "when no store is configured.")
+    p.add_argument("--upload-epoch-checkpoints", action="store_true",
+                   help="With --upload-artifacts, also upload every epoch_N.pt milestone snapshot.")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--model", type=str, default="geoformer", choices=["geoformer", "baseline"],
                     help="'geoformer' = Dual-Axis GeoFormer (this thesis's proposed model). "
@@ -900,6 +906,24 @@ def main():
 
     print(f"\n{args.log_csv} is up to date (written every epoch). Best {args.checkpoint_metric} "
           f"score: {best_score:.4f}. Checkpoints in {ckpt_dir}/ (best.pt, last.pt).")
+
+    if args.upload_artifacts:
+        try:
+            from db.upload_artifacts import upload_training_artifacts
+
+            print("\nUploading training artifacts to object storage ...")
+            upload_training_artifacts(
+                checkpoint_dir=args.checkpoint_dir,
+                log_csv=args.log_csv,
+                run_name=Path(args.log_csv).name,
+                include_epochs=args.upload_epoch_checkpoints,
+            )
+        except SystemExit as e:
+            # No Blob store configured -- training itself already succeeded, so
+            # report clearly instead of failing the run.
+            print(f"Artifact upload skipped: {e}")
+        except Exception as e:  # noqa: BLE001
+            print(f"Artifact upload failed (training results are still on disk): {e}")
 
 
 if __name__ == "__main__":
