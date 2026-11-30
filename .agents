@@ -24,10 +24,12 @@ Authorize with `/mcps` in OpenCode, then `/reload` if tools don't appear.
 - dashboard: python -m uvicorn dashboard.dashboard_server:app --port 8080
 - infer api: python -m uvicorn serve:app --port 8000
 - train:     python train.py --data-dir real_sn8_dataset --image-size 256 --epochs 10 --batch-size 2 --lr 2e-4
+- train gpu: add --amp --grad-accum 2 --pretrained-backbone efficientnet_b0 --separate-flood-head
 - train+upload: same + --upload-artifacts [--upload-epoch-checkpoints]
 - artifacts: python db/upload_artifacts.py [--all-checkpoints] [--dry-run]
 - samples:   python dashboard/process_samples.py
 - tests:     python -m pytest tests/ -q
+- compute:   docs/TRAINING_COMPUTE.md (Vercel cannot train; CPU/GPU timings, Colab recipe)
 
 ## Deployment
 - host: Vercel, Python runtime via @vercel/python (api/index.py)
