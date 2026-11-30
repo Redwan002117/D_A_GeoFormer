@@ -98,6 +98,13 @@ opencode mcp list        # then authorize it from /mcps
 ```
 
 Requires the Colab API enabled in a Google Cloud project and OAuth sign-in.
+If you would rather drive a notebook tab you already have open, register the
+official local bridge instead (needs `uv` and `uvx`):
+
+```sh
+opencode mcp add colab-local --global -- uvx git+https://github.com/googlecolab/colab-mcp
+```
+
 The MCP path is optional; `notebooks/train_on_colab.ipynb` and the bootstrap
 script above cover the same run without it. Blend the two only if you want the
 agent to drive runtime creation; the training command is identical.

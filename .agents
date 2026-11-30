@@ -8,10 +8,14 @@ repo: https://github.com/NotEmoliaN/D_A_GeoFormer
 - vercel  https://mcp.vercel.com                     OAuth
 - neon    https://mcp.neon.tech/mcp                  OAuth (projects, branches, querying, schema)
 - github  https://api.githubcopilot.com/mcp/         OAuth
-- colab   https://colaboratory.googleapis.com/mcp    OAuth (create runtime/session, execute_code)
+- colab   https://colaboratory.googleapis.com/mcp    OAuth (headless create runtime/session, execute_code)
+- colab-local  uvx git+https://github.com/googlecolab/colab-mcp
+              local bridge to an open Colab notebook tab (needs uvx + browser)
 
-Authorize with `/mcps` in OpenCode, then `/reload` if tools don't appear.
-Colab also needs the Colab API enabled in a Google Cloud project (v1beta).
+Authorize the remote servers with `/mcps` in OpenCode, then `/reload` if tools
+don't appear. Colab remote also needs the Colab API enabled in a Google Cloud
+project (v1beta). The local `colab-local` bridge needs a Colab notebook open in
+the browser; it is the fallback when OAuth/API setup is not available.
 
 ## Local agents/skills used by this project
 - opencode      configuration, MCP, sessions
