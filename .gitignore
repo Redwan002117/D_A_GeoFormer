@@ -18,6 +18,7 @@ real_sn8_dataset_full/
 
 # Dashboard: DB credentials and user-submitted images never get committed
 .env
+.vercel/
 dashboard/sample_uploads/
 
 # Generated outputs (never commit)
