@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dual-Axis GeoFormer — Flood Detection UI</title>
+<style>
+  /* ========== Design tokens ========== */
+  :root {
+    --bg: #f5f7fa;
+    --card: #ffffff;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --primary: #1e7fa0;
+    --primary-hover: #176a8a;
+    --accent: #0b4a5c;
+    --success: #15803d;
+    --warn-low: #d97706;
+    --warn-med: #dc2626;
+    --warn-high: #7f1d1d;
+    --flood-bg: #eff6ff;
+    --radius: 12px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.1), 0 1px 2px rgba(0,0,0,0.06);
+    --shadow-md: 0 4px 6px rgba(0,0,0,0.07);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+
+  /* ========== Layout ========== */
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    min-height: 100vh;
+  }
+
+  header {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 1rem 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    box-shadow: var(--shadow);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-weight: 700;
+    font-size: 1.25rem;
+    color: var(--accent);
+  }
+
+  .brand .dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--success);
+    box-shadow: 0 0 0 4px rgba(34,197,94,0.2);
+  }
+
+  header .status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  header .status.ok { color: var(--success); }
+  header .status.err { color: var(--warn-med); }
+
+  .btn-settings {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.875rem;
+    transition: all 0.15s;
+  }
+  .btn-settings:hover { background: #f3f4f6; border-color: var(--muted); }
+
+  main {
+    padding: 1.5rem;
+    max-width: 1100px;
+    margin: 0 auto;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+
+  @media (min-width: 768px) {
+    main { grid-template-columns: 340px 1fr; }
+  }
+
+  /* ========== Cards ========== */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+
+  .card-header {
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .card-header h3 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: -0.01em;
+  }
+
+  .card-body { padding: 1.25rem; }
+
+  /* ========== Upload zone ========== */
+  .upload-section { display: grid; gap: 1rem; }
+
+  .upload-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+  }
+
+  @media (max-width: 640px) {
+    .upload-pair { grid-template-columns: 1fr; }
+  }
+
+  .upload-item {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 1.5rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: #fafafa;
+    position: relative;
+  }
+
+  .upload-item:hover { border-color: var(--primary); background: var(--flood-bg); }
+  .upload-item.drag-over { border-color: var(--primary); background: #dbeafe; transform: scale(1.02); }
+
+  .upload-item input[type="file"] { display: none; }
+
+  .upload-label {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+
+  .upload-label svg { width: 32px; height: 32px; color: var(--muted); }
+
+  .upload-item.has-file {
+    border-style: solid;
+    border-color: var(--success);
+    background: #f0fdf4;
+  }
+
+  .preview-thumb {
+    position: absolute;
+    top: 0.75rem; right: 0.75rem;
+    width: 48px; height: 48px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 2px solid var(--card);
+    box-shadow: var(--shadow);
+  }
+  .preview-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .remove-file {
+    position: absolute;
+    top: 0.5rem; right: 0.5rem;
+    background: rgba(0,0,0,0.6);
+    color: white;
+    border: none;
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 0.75rem;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .upload-item.has-file .remove-file { display: flex; }
+
+  .upload-item:hover .remove-file { display: flex; }
+
+  .file-name {
+    margin-top: 0.5rem;
+    font-size: 0.75rem;
+    color: var(--muted);
+    word-break: break-all;
+  }
+  .upload-item.has-file .file-name { color: var(--success); font-weight: 500; }
+
+  /* ========== Actions ========== */
+  .actions {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1.25rem;
+    border-radius: 10px;
+    border: none;
+    font-weight: 600;
+    font-size: 0.95rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .btn-primary {
+    background: var(--primary);
+    color: white;
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--primary-hover); transform: translateY(-1px); }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  .btn-ghost {
+    background: #f3f4f6;
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .btn-ghost:hover:not(:disabled) { background: #e5e7eb; }
+
+  .btn svg { width: 18px; height: 18px; }
+
+  .spinner {
+    width: 20px; height: 20px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ========== Results ========== */
+  .results { display: none; grid-template-columns: 1fr; gap: 1rem; }
+
+  @media (min-width: 768px) {
+    .results { grid-template-columns: 1fr 1fr; }
+  }
+
+  .results.show { display: grid; }
+
+  /* Warning banner */
+  .alert-banner {
+    padding: 1rem 1.25rem;
+    border-radius: 10px;
+    margin-bottom: 1rem;
+    font-weight: 600;
+    font-size: 0.95rem;
+    display: none;
+    align-items: center;
+    gap: 0.75rem;
+    border-left: 4px solid;
+    animation: slideIn 0.3s ease;
+  }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+
+  .alert-banner.show { display: flex; }
+  .alert-banner.none { background: #f0fdf4; border-color: var(--success); color: var(--success); }
+  .alert-banner.low { background: #fffbeb; border-color: #fde68a; color: var(--warn-low); }
+  .alert-banner.med { background: #fef2f2; border-color: #fecaca; color: var(--warn-med); }
+  .alert-banner.high { background: #450a0a; border-color: #7f1d1d; color: #fecaca; }
+
+  .alert-banner .sev-badge {
+    font-size: 0.75rem; padding: 0.2rem 0.5rem; border-radius: 4px;
+    background: rgba(0,0,0,0.15); color: inherit; font-weight: 700;
+  }
+
+  /* Stats grid */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.75rem;
+  }
+
+  @media (min-width: 480px) { .stats-grid { grid-template-columns: repeat(4, 1fr); } }
+
+  .stat {
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem;
+    text-align: center;
+  }
+
+  .stat .label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 0.25rem; }
+  .stat .value { font-size: 1.5rem; font-weight: 700; color: var(--text); }
+  .stat.flooded .value { color: var(--primary); }
+  .stat .bar {
+    margin-top: 0.5rem; height: 6px; background: #e5e7eb; border-radius: 3px; overflow: hidden;
+  }
+  .stat .bar-fill { height: 100%; background: var(--primary); border-radius: 3px; width: 0%; transition: width 0.6s ease; }
+  .stat.flooded .bar-fill { background: var(--primary); }
+
+  /* Image comparison */
+  .compare-wrap {
+    position: relative;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: #000;
+    aspect-ratio: 1 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .compare-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .compare-wrap .label {
+    position: absolute; top: 0.5rem; left: 0.5rem; right: 0.5rem;
+    display: flex; justify-content: space-between; pointer-events: none;
+  }
+  .compare-wrap .badge {
+    background: rgba(0,0,0,0.6); color: white; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem;
+  }
+
+  .slider-wrap { margin-top: 0.5rem; }
+  .slider-wrap input { width: 100%; cursor: pointer; }
+
+  /* Result image */
+  .result-image-wrap {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    background: #000;
+    aspect-ratio: 1 / 1;
+  }
+  .result-image-wrap img { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }
+
+  .download-group {
+    display: flex; gap: 0.5rem; margin-top: 1rem;
+  }
+
+  /* ========== History ========== */
+  .history {
+    display: flex; flex-direction: column; gap: 0.75rem;
+    max-height: 60vh; overflow-y: auto;
+  }
+
+  .history-item {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.75rem;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .history-thumb { width: 56px; height: 56px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
+  .history-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .history-info { min-width: 0; }
+  .history-time { font-size: 0.7rem; color: var(--muted); }
+  .history-percent { font-weight: 600; font-size: 0.9rem; }
+  .history-sev { font-size: 0.7rem; padding: 0.15rem 0.4rem; border-radius: 4px; background: #e5e7eb; }
+
+  .history-empty {
+    text-align: center; color: var(--muted); padding: 2rem;
+  }
+
+  /* ========== Modal ========== */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.45);
+    display: none; align-items: center; justify-content: center;
+    z-index: 100; padding: 1rem;
+  }
+  .modal-overlay.open { display: flex; }
+
+  .modal {
+    background: var(--card); border-radius: var(--radius);
+    width: 100%; max-width: 460px; max-height: 90vh; overflow-y: auto;
+    box-shadow: var(--shadow-md);
+  }
+
+  .modal-header {
+    padding: 1rem 1.25rem; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+
+  .modal-header h3 { margin: 0; font-size: 1.1rem; font-weight: 600; }
+
+  .modal-close {
+    background: none; border: none; font-size: 1.5rem; color: var(--muted); cursor: pointer;
+    line-height: 1; padding: 0.25rem;
+  }
+
+  .modal-body { padding: 1rem 1.25rem; }
+
+  .setting-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 0.75rem 0; border-bottom: 1px solid var(--border);
+  }
+
+  .setting-row label { font-size: 0.875rem; color: var(--text); }
+  .setting-row small { color: var(--muted); font-size: 0.75rem; }
+
+  input[type="range"] { width: 120px; accent-color: var(--primary); }
+  input[type="text"], input[type="number"] {
+    width: 140px; padding: 0.4rem; border: 1px solid var(--border);
+    border-radius: 6px; font-size: 0.875rem;
+  }
+
+  .modal-footer {
+    padding: 1rem 1.25rem; border-top: 1px solid var(--border);
+    display: flex; justify-content: flex-end; gap: 0.5rem;
+  }
+
+  /* ========== Footer ========== */
+  footer {
+    background: var(--card); border-top: 1px solid var(--border);
+    padding: 1rem 1.5rem; font-size: 0.75rem; color: var(--muted);
+    text-align: center;
+  }
+
+  /* ========== Utilities ========== */
+  .hidden { display: none !important; }
+  .text-center { text-align: center; }
+  .mt-1 { margin-top: 0.5rem; }
+
+  .toast {
+    position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%) translateY(100px);
+    background: var(--text); color: white; padding: 0.75rem 1.25rem;
+    border-radius: 10px; font-size: 0.875rem; opacity: 0; transition: all 0.3s;
+    z-index: 200; box-shadow: var(--shadow-md);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- Header -->
+  <header>
+    <div class="brand">
+      <div class="dot" id="healthDot"></div>
+      <span>Dual-Axis GeoFormer</span>
+    </div>
+    <div class="status" id="healthStatus">
+      <span id="healthText">Checking API…</span>
+    </div>
+    <button class="btn-settings" title="Settings" onclick="openSettings()">⚙️</button>
+  </header>
+
+  <!-- Main -->
+  <main>
+    <!-- Left column: Upload -->
+    <div class="card">
+      <div class="card-body">
+        <div class="card-header"><h3>Upload Images</h3></div>
+
+        <div class="upload-section">
+          <div class="upload-pair">
+            <div class="upload-item" id="dropPre" data-kind="pre">
+              <input type="file" id="filePre" accept="image/*" onchange="handleFile(this, 'pre')">
+              <div class="upload-label">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" x2="3"/></svg>
+                <span>Pre-event image</span>
+              </div>
+              <div class="file-name" id="namePre">No file chosen</div>
+              <div class="preview-thumb"><img id="thumbPre" src=""></div>
+              <button class="remove-file" onclick="removeFile('pre')" title="Remove">×</button>
+            </div>
+
+            <div class="upload-item" id="dropPost" data-kind="post">
+              <input type="file" id="filePost" accept="image/*" onchange="handleFile(this, 'post')">
+              <div class="upload-label">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" x2="3"/></svg>
+                <span>Post-event image</span>
+              </div>
+              <div class="file-name" id="namePost">No file chosen</div>
+              <div class="preview-thumb"><img id="thumbPost" src=""></div>
+              <button class="remove-file" onclick="removeFile('post')" title="Remove">×</button>
+            </div>
+          </div>
+
+          <div class="actions mt-1">
+            <button class="btn btn-primary" id="btnPredict" onclick="runPrediction()" disabled>
+              <span id="btnLabel">Run Detection</span>
+              <span class="spinner hidden" id="btnSpinner"></span>
+            </button>
+            <button class="btn btn-ghost" onclick="clearAll()" id="btnClear" disabled>Clear</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right column: Results -->
+    <div class="card flex flex-col" style="display: contents; content-visibility: auto;">
+      <div class="card-header"><h3>Detection Results</h3></div>
+      <div class="card-body" style="overflow: visible;">
+
+        <!-- Alert banner -->
+        <div class="alert-banner" id="alertBanner">
+          <span class="sev-badge" id="alertSev"></span>
+          <span id="alertMsg">No significant flooding detected.</span>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-grid">
+          <div class="stat"><div class="label">Flooded</div><div class="value" id="statFlooded">–</div><div class="bar"><div class="bar-fill flooded" id="barFlooded"></div></div></div>
+          <div class="stat"><div class="label">Building</div><div class="value" id="statBuilding">–</div><div class="bar"><div class="bar-fill" id="barBuilding"></div></div></div>
+          <div class="stat"><div class="label">Road</div><div class="value" id="statRoad">–</div><div class="bar"><div class="bar-fill" id="barRoad"></div></div></div>
+          <div class="stat"><div class="label">Background</div><div class="value" id="statBackground">–</div><div class="bar"><div class="bar-fill" id="barBackground"></div></div></div>
+        </div>
+
+        <div class="results" id="resultsPanel">
+          <div style="grid-column: 1 / -1; display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button class="btn btn-ghost" onclick="toggleCompare()" id="btnCompare">Compare view</button>
+            <button class="btn btn-ghost" onclick="downloadResult()" id="btnDownload">Download overlay</button>
+          </div>
+
+          <div class="compare-wrap hidden" id="compareWrap">
+            <img id="imgPre" src="">
+            <img id="imgPost" src="">
+            <img id="imgPred" src="" style="position:absolute; inset:0; object-fit:cover;">
+            <div class="label">
+              <span class="badge">Pre-event</span>
+              <span class="badge">Post-event</span>
+              <span class="badge">Prediction</span>
+            </div>
+            <div class="slider-wrap">
+              <input type="range" min="0" max="100" value="50" id="compareSlider" oninput="applyCompare()">
+            </div>
+          </div>
+
+          <div class="result-image-wrap">
+            <img id="imgResult" src="" alt="Prediction overlay">
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- History column (full width on mobile) -->
+    <div class="card" style="grid-column: 1 / -1;">
+      <div class="card-header">
+        <h3>Recent Detections</h3>
+        <button class="btn btn-ghost" style="padding:0.4rem 0.75rem; font-size:0.8rem;" onclick="clearHistory()">Clear history</button>
+      </div>
+      <div class="card-body history" id="historyList">
+        <div class="history-empty">No detections yet. Upload a pre/post pair to get started.</div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    Dual-Axis GeoFormer — Flood segmentation prototype. Not for emergency use without validation.
+  </footer>
+</div>
+
+<!-- Settings modal -->
+<div class="modal-overlay" id="settingsModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Settings</h3>
+      <button class="modal-close" onclick="closeSettings()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="setting-row">
+        <span>
+          <strong>Flood warning threshold</strong><br>
+          <small>Warn when flooded % is at or above this value</small>
+        </span>
+        <div style="display:flex; align-items:center; gap:0.5rem;">
+          <input type="range" id="setThreshold" min="0" max="100" step="1" value="5">
+          <span id="setThresholdVal">5%</span>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span>
+          <strong>API URL</strong><br>
+          <small>Endpoint for predictions</small>
+        </span>
+        <input type="text" id="setApiUrl" value="/predict">
+      </div>
+      <div class="setting-row">
+        <span><strong>Auto-run on upload</strong></span>
+        <label style="display:flex; align-items:center; gap:0.4rem;">
+          <input type="checkbox" id="setAutoRun" checked>
+        </label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeSettings()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveSettings()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+/* ========== State ========== */
+const state = {
+  preFile: null,
+  postFile: null,
+  preUrl: null,
+  postUrl: null,
+  lastResult: null,
+  history: [],
+  settings: {
+    threshold: 5,
+    apiUrl: '/predict',
+    autoRun: true,
+  },
+  apiBase: window.location.origin,
+};
+
+const els = {
+  healthDot: document.getElementById('healthDot'),
+  healthText: document.getElementById('healthText'),
+  healthStatus: document.getElementById('healthStatus'),
+  filePre: document.getElementById('filePre'),
+  filePost: document.getElementById('filePost'),
+  dropPre: document.getElementById('dropPre'),
+  dropPost: document.getElementById('dropPost'),
+  thumbPre: document.getElementById('thumbPre'),
+  thumbPost: document.getElementById('thumbPost'),
+  namePre: document.getElementById('namePre'),
+  namePost: document.getElementById('namePost'),
+  btnPredict: document.getElementById('btnPredict'),
+  btnLabel: document.getElementById('btnLabel'),
+  btnSpinner: document.getElementById('btnSpinner'),
+  btnClear: document.getElementById('btnClear'),
+  alertBanner: document.getElementById('alertBanner'),
+  alertSev: document.getElementById('alertSev'),
+  alertMsg: document.getElementById('alertMsg'),
+  resultsPanel: document.getElementById('resultsPanel'),
+  compareWrap: document.getElementById('compareWrap'),
+  imgPre: document.getElementById('imgPre'),
+  imgPost: document.getElementById('imgPost'),
+  imgPred: document.getElementById('imgPred'),
+  imgResult: document.getElementById('imgResult'),
+  compareSlider: document.getElementById('compareSlider'),
+  statFlooded: document.getElementById('statFlooded'),
+  statBuilding: document.getElementById('statBuilding'),
+  statRoad: document.getElementById('statRoad'),
+  statBackground: document.getElementById('statBackground'),
+  barFlooded: document.getElementById('barFlooded'),
+  barBuilding: document.getElementById('barBuilding'),
+  barRoad: document.getElementById('barRoad'),
+  barBackground: document.getElementById('barBackground'),
+  historyList: document.getElementById('historyList'),
+  historyEmpty: document.querySelector('.history-empty'),
+  settingsModal: document.getElementById('settingsModal'),
+  setThreshold: document.getElementById('setThreshold'),
+  setThresholdVal: document.getElementById('setThresholdVal'),
+  setApiUrl: document.getElementById('setApiUrl'),
+  setAutoRun: document.getElementById('setAutoRun'),
+  toast: document.getElementById('toast'),
+};
+
+let compareActive = false;
+
+/* ========== Init ========== */
+async function init() {
+  loadSettings();
+  loadHistory();
+  await checkHealth();
+  setInterval(checkHealth, 30000);
+}
+
+async function checkHealth() {
+  try {
+    const res = await fetch(`${state.apiBase}/health`, { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      els.healthDot.className = 'dot';
+      els.healthDot.style.background = 'var(--success)';
+      els.healthText.textContent = `API online · ${data.model_status || 'model loaded'}`;
+      els.healthStatus.className = 'status ok';
+    } else {
+      throw new Error('health check failed');
+    }
+  } catch (e) {
+    els.healthDot.className = 'dot';
+    els.healthDot.style.background = 'var(--warn-med)';
+    els.healthText.textContent = 'API unreachable — start `uvicorn serve:app`';
+    els.healthStatus.className = 'status err';
+  }
+}
+
+/* ========== File handling ========== */
+function setupDragDrop(itemEl, kind) {
+  const input = itemEl.querySelector('input[type="file"]');
+  itemEl.addEventListener('click', () => input.click());
+
+  itemEl.addEventListener('dragover', (e) => { e.preventDefault(); itemEl.classList.add('drag-over'); });
+  itemEl.addEventListener('dragleave', () => itemEl.classList.remove('drag-over'));
+  itemEl.addEventListener('drop', (e) => {
+    e.preventDefault();
+    itemEl.classList.remove('drag-over');
+    const files = e.dataTransfer.files;
+    if (files.length) setFile(kind, files[0]);
+  });
+}
+
+setupDragDrop(els.dropPre, 'pre');
+setupDragDrop(els.dropPost, 'post');
+
+function handleFile(input, kind) {
+  const file = input.files[0];
+  if (file) setFile(kind, file);
+}
+
+function setFile(kind, file) {
+  if (!file.type.startsWith('image/')) {
+    showToast('Please select an image file.');
+    return;
+  }
+  state[`${kind}File`] = file;
+  const url = URL.createObjectURL(file);
+  state[`${kind}Url`] = url;
+
+  const cap = kind === 'pre' ? 'Pre' : 'Post';
+  document.getElementById(`thumb${cap}`).src = url;
+  document.getElementById(`name${cap}`).textContent = file.name;
+  document.getElementById(`drop${cap}`).classList.add('has-file');
+
+  updatePredictButton();
+  if (state.settings.autoRun && state.preFile && state.postFile) {
+    runPrediction();
+  }
+}
+
+function removeFile(kind) {
+  const input = document.getElementById(`file${kind === 'pre' ? 'Pre' : 'Post'}`);
+  const item = document.getElementById(`drop${kind === 'pre' ? 'Pre' : 'Post'}`);
+  const cap = kind === 'pre' ? 'Pre' : 'Post';
+  const thumb = document.getElementById(`thumb${cap}`);
+  const name = document.getElementById(`name${cap}`);
+
+  state[`${kind}File`] = null;
+  state[`${kind}Url`] = null;
+  input.value = '';
+  thumb.src = '';
+  name.textContent = 'No file chosen';
+  item.classList.remove('has-file');
+
+  updatePredictButton();
+}
+
+function updatePredictButton() {
+  const ready = Boolean(state.preFile && state.postFile);
+  els.btnPredict.disabled = !ready;
+  els.btnClear.disabled = !ready;
+}
+
+function clearAll() {
+  removeFile('pre');
+  removeFile('post');
+  els.resultsPanel.classList.remove('show');
+  els.alertBanner.classList.remove('show');
+  els.compareWrap.classList.add('hidden');
+  compareActive = false;
+  state.lastResult = null;
+}
+
+/* ========== Prediction (non-blocking) ========== */
+async function runPrediction() {
+  if (!state.preFile || !state.postFile) return;
+
+  setLoading(true);
+
+  try {
+    const formData = new FormData();
+    formData.append('pre', state.preFile);
+    formData.append('post', state.postFile);
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 120000);
+
+    const res = await fetch(`${state.apiBase}${state.settings.apiUrl}`, {
+      method: 'POST',
+      body: formData,
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    if (!res.ok) {
+      const errTxt = await res.text().catch(() => '');
+      throw new Error(`Server error (${res.status}): ${errTxt || res.statusText}`);
+    }
+
+    const data = await res.json();
+    renderResult(data);
+    addToHistory(data);
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      showToast('Request timed out. Try smaller images or check the server.');
+    } else {
+      showToast(err.message || 'Prediction failed.');
+      console.error(err);
+    }
+  } finally {
+    setLoading(false);
+  }
+}
+
+function setLoading(loading) {
+  if (loading) {
+    els.btnLabel.textContent = 'Analyzing…';
+    els.btnSpinner.classList.remove('hidden');
+    els.btnPredict.disabled = true;
+  } else {
+    els.btnLabel.textContent = 'Run Detection';
+    els.btnSpinner.classList.add('hidden');
+    updatePredictButton();
+  }
+}
+
+/* ========== Render results ========== */
+function renderResult(data) {
+  state.lastResult = data;
+
+  const pct = data.flood_percentage ?? 0;
+  const sev = data.severity ?? 'none';
+  const detected = data.flood_detected ?? false;
+
+  // Alert banner
+  els.alertBanner.className = 'alert-banner show ' + (detected ? sev : 'none');
+  els.alertSev.textContent = detected ? sev.toUpperCase() : 'NONE';
+  els.alertMsg.textContent = data.warning || `No significant flooding detected (${pct.toFixed(2)}% flooded).`;
+
+  // Stats
+  const frac = data.class_pixel_fractions ?? {};
+  const flooded = (frac.flooded ?? 0) * 100;
+  const building = (frac.building ?? 0) * 100;
+  const road = (frac.road ?? 0) * 100;
+  const background = (frac.background ?? 0) * 100;
+
+  setStat(els.statFlooded, els.barFlooded, flooded);
+  setStat(els.statBuilding, els.barBuilding, building);
+  setStat(els.statRoad, els.barRoad, road);
+  setStat(els.statBackground, els.barBackground, background);
+
+  // Show result image
+  if (data.overlay_png_base64) {
+    const imgSrc = 'data:image/png;base64,' + data.overlay_png_base64;
+    els.imgResult.src = imgSrc;
+    els.imgPred.src = imgSrc;
+  }
+
+  els.resultsPanel.classList.add('show');
+  els.compareWrap.classList.add('hidden');
+  compareActive = false;
+
+  showToast(detected ? 'Flood detected — warning issued.' : 'Analysis complete. No significant flooding.');
+}
+
+function setStat(valEl, barEl, pct) {
+  valEl.textContent = pct.toFixed(1) + '%';
+  barEl.style.width = Math.min(100, pct) + '%';
+  if (valEl === els.statFlooded) {
+    if (pct >= 50) barEl.style.background = 'var(--warn-high)';
+    else if (pct >= 20) barEl.style.background = 'var(--warn-med)';
+    else if (pct >= 5) barEl.style.background = 'var(--warn-low)';
+    else barEl.style.background = 'var(--primary)';
+  }
+}
+
+/* ========== Compare view ========== */
+function toggleCompare() {
+  compareActive = !compareActive;
+  els.compareWrap.classList.toggle('hidden', !compareActive);
+  if (compareActive) {
+    els.imgPre.src = state.preUrl;
+    els.imgPost.src = state.postUrl;
+    applyCompare();
+  }
+}
+
+function applyCompare() {
+  const opacity = els.compareSlider.value / 100;
+  els.imgPred.style.opacity = opacity;
+}
+
+/* ========== Download ========== */
+function downloadResult() {
+  if (!state.lastResult || !state.lastResult.overlay_png_base64) return;
+  const link = document.createElement('a');
+  link.download = `geoformer-prediction-${Date.now()}.png`;
+  link.href = 'data:image/png;base64,' + state.lastResult.overlay_png_base64;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+/* ========== History ========== */
+function addToHistory(data) {
+  const entry = {
+    id: Date.now(),
+    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    pct: data.flood_percentage ?? 0,
+    sev: data.severity ?? 'none',
+    detected: data.flood_detected ?? false,
+    thumb: state.postUrl,
+  };
+  state.history.unshift(entry);
+  if (state.history.length > 50) state.history.pop();
+  saveHistory();
+  renderHistory();
+}
+
+function renderHistory() {
+  if (state.history.length === 0) {
+    els.historyEmpty.style.display = 'block';
+    Array.from(els.historyList.children).forEach(c => {
+      if (c !== els.historyEmpty) c.remove();
+    });
+    return;
+  }
+  els.historyEmpty.style.display = 'none';
+  els.historyList.innerHTML = '';
+
+  state.history.forEach(entry => {
+    const div = document.createElement('div');
+    div.className = 'history-item';
+    div.innerHTML = `
+      <div class="history-thumb"><img src="${entry.thumb}" alt="thumb"></div>
+      <div class="history-info">
+        <div class="history-time">${entry.time}</div>
+        <div class="history-percent">${entry.pct.toFixed(1)}% flooded</div>
+      </div>
+      <div class="history-sev" style="background:${sevColor(entry.sev)}; color:white;">${entry.sev.toUpperCase()}</div>
+    `;
+    div.onclick = () => showToast(`Previous: ${entry.pct.toFixed(1)}% flooded (${entry.sev})`);
+    els.historyList.appendChild(div);
+  });
+}
+
+function sevColor(sev) {
+  switch (sev) {
+    case 'high': return 'var(--warn-high)';
+    case 'med': return 'var(--warn-med)';
+    case 'low': return 'var(--warn-low)';
+    default: return 'var(--success)';
+  }
+}
+
+function clearHistory() {
+  state.history = [];
+  saveHistory();
+  renderHistory();
+  showToast('History cleared.');
+}
+
+/* ========== Settings ========== */
+function openSettings() {
+  els.setThreshold.value = state.settings.threshold;
+  els.setThresholdVal.textContent = state.settings.threshold + '%';
+  els.setApiUrl.value = state.settings.apiUrl;
+  els.setAutoRun.checked = state.settings.autoRun;
+  els.settingsModal.classList.add('open');
+}
+
+function closeSettings() {
+  els.settingsModal.classList.remove('open');
+}
+
+function saveSettings() {
+  state.settings.threshold = parseInt(els.setThreshold.value, 10) || 5;
+  state.settings.apiUrl = els.setApiUrl.value.trim() || '/predict';
+  state.settings.autoRun = els.setAutoRun.checked;
+  saveSettingsToStorage();
+  closeSettings();
+  showToast('Settings saved.');
+  checkHealth();
+}
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem('geoformer_settings');
+    if (raw) state.settings = { ...state.settings, ...JSON.parse(raw) };
+  } catch (e) { /* ignore */ }
+}
+
+function saveSettingsToStorage() {
+  try { localStorage.setItem('geoformer_settings', JSON.stringify(state.settings)); } catch (e) { /* ignore */ }
+}
+
+function loadHistory() {
+  try {
+    const raw = localStorage.getItem('geoformer_history');
+    if (raw) state.history = JSON.parse(raw);
+  } catch (e) { /* ignore */ }
+}
+
+function saveHistory() {
+  try { localStorage.setItem('geoformer_history', JSON.stringify(state.history)); } catch (e) { /* ignore */ }
+}
+
+/* ========== Toast ========== */
+function showToast(msg) {
+  els.toast.textContent = msg;
+  els.toast.classList.add('show');
+  setTimeout(() => els.toast.classList.remove('show'), 3000);
+}
+
+/* ========== Boot ========== */
+init();
+</script>
+
+</body>
+</html>

@@ -39,7 +39,8 @@ from pathlib import Path
 import numpy as np
 import torch
 from fastapi import FastAPI, File, UploadFile, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from PIL import Image
 import matplotlib
 matplotlib.use("Agg")
@@ -65,6 +66,17 @@ app = FastAPI(
                  "See /health for model_status before trusting any prediction.",
     version="0.1.0",
 )
+
+# Serve the web UI static assets (index.html + any future CSS/JS).
+# The UI lives at the root "/" and talks to /health and /predict on the same origin.
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @app.get("/", response_class=HTMLResponse)
+    async def ui_root():
+        """Serve the single-page flood-detection UI."""
+        return (STATIC_DIR / "index.html").read_text(encoding="utf-8")
 
 _model: nn.Module | None = None
 _model_status = "not loaded"
