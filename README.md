@@ -47,7 +47,7 @@ This repository contains a complete, end-to-end pipeline that takes **two photos
 | Component | This prototype | Full thesis system |
 |-----------|---------------|-------------------|
 | Block + grid attention mechanism | **Real** — implemented from the MaxViT paper's design | Same |
-| Encoder size | ~11M params (CPU-tractable, randomly initialized) | MaxViT-Base, ImageNet-21k pretrained (~120M params, via `timm`) |
+| Encoder size | ~24.5M params (CPU-tractable, randomly initialized) | MaxViT-Base, ImageNet-21k pretrained (~120M params, via `timm`) |
 | Training (synthetic) | **Real** — pipeline-validation run, loss decreases, checkpoints save/load | — |
 | Training (real SpaceNet-8) | **Real data, honest negative result** — small samples don't converge | Full benchmark training |
 | Diff module, U-decoder, Geo-Head | **Real** — runs end to end | Same design |
@@ -162,7 +162,7 @@ Run these in order. Each should complete without errors:
 
 ```bash
 python model.py
-# Expected: logits: (1, 4, 256, 256), grid_saliency: (1, 8, 8), parameters: 10,935,044
+# Expected: logits: (1, 4, 256, 256), grid_saliency: (1, 8, 8), parameters: 24,548,740
 
 python losses.py
 # Expected: Tversky loss on random tensors: <some float>

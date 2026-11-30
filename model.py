@@ -224,8 +224,8 @@ class MaxViTBlock(nn.Module):
 @dataclass
 class GeoFormerConfig:
     in_channels: int = 3
-    stem_channels: int = 32
-    stage_dims: tuple[int, ...] = (64, 128, 256, 512)
+    stem_channels: int = 48
+    stage_dims: tuple[int, ...] = (96, 192, 384, 768)
     stage_windows: tuple[int, ...] = (8, 8, 4, 2)
     stage_grids: tuple[int, ...] = (8, 4, 2, 1)
     num_heads: int = 4

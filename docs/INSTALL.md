@@ -77,7 +77,7 @@ line shown.
 python model.py
 # -> logits: (1, 4, 256, 256)
 # -> grid_saliency: (1, 16, 16)
-# -> parameters: 10,935,044
+# -> parameters: 24,548,740
 
 python losses.py
 # -> Tversky loss on random tensors: <some float>
