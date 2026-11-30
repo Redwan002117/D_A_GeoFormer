@@ -1,0 +1,57 @@
+# Vercel upload exclusions.
+#
+# The Python function only needs api/, dashboard/, db/, and vercel.json.
+# Everything below is either regenerable, too large for a serverless bundle
+# (checkpoints alone are ~844 MB vs Vercel's 500 MB uncompressed limit), or
+# must never leave this machine (credentials).
+.git
+.gitignore
+.vercel
+.venv
+venv
+node_modules
+
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+
+# Large / regenerable model weights and datasets
+checkpoints/
+checkpoints_baseline/
+*.pt
+*.pth
+real_sn8/
+real_sn8_dataset/
+real_sn8_dataset_full/
+real_sn8_preview/
+data/
+results/
+*.tif
+*.tiff
+*.npy
+
+# Local-only generated outputs (the UI renders from Postgres instead)
+sample_outputs/
+demo_output.png
+real_flood_sample.jpg
+*.png
+*.jpg
+*.jpeg
+
+# Dev-only material not imported at runtime
+tests/
+notebooks/
+docs/
+*.md
+training_log*.csv
+
+# Secrets -- DATABASE_URL belongs in the Vercel project settings, never in
+# the upload bundle.
+.env
+.env.*
+!.env.example
+
+# OpenCode session bookkeeping
+.agents
+.trail

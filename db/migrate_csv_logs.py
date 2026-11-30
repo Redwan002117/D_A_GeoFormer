@@ -6,6 +6,9 @@ Run once (safe to re-run -- upserts on (run_id, epoch)):
 import csv
 import os
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import psycopg2
 from psycopg2.extras import Json
@@ -58,13 +61,9 @@ RUNS = [
 
 
 def get_conn():
-    url = os.environ.get("DATABASE_URL")
-    if not url:
-        env_path = os.path.join(os.path.dirname(__file__), "..", ".env")
-        if os.path.exists(env_path):
-            for line in open(env_path):
-                if line.startswith("DATABASE_URL"):
-                    url = line.strip().split("=", 1)[1]
+    from db.env import database_url
+
+    url = database_url()
     if not url:
         sys.exit("DATABASE_URL not set and no .env found")
     return psycopg2.connect(url)

@@ -1,0 +1,32 @@
+# D_A_GeoFormer — agent roster & MCP wiring
+
+project: D_A_GeoFormer (Dual-Axis GeoFormer flood segmentation)
+root: C:\Users\malek\D_A_GeoFormer
+repo: https://github.com/NotEmoliaN/D_A_GeoFormer
+
+## MCP servers (global: ~/.config/opencode/opencode.jsonc)
+- vercel  https://mcp.vercel.com                     OAuth
+- neon    https://mcp.neon.tech/mcp                  OAuth (projects, branches, querying, schema)
+- github  https://api.githubcopilot.com/mcp/         OAuth
+
+Authorize with `/mcps` in OpenCode, then `/reload` if tools don't appear.
+
+## Local agents/skills used by this project
+- opencode      configuration, MCP, sessions
+- explore       codebase search
+- general       multi-step implementation
+
+## Project commands of record
+- install:   pip install -r requirements.txt
+- schema:    python db/init_db.py
+- dataset:   python db/sync_dataset_tiles.py --data-dir real_sn8_dataset
+- backfill:  python db/migrate_csv_logs.py
+- dashboard: python -m uvicorn dashboard.dashboard_server:app --port 8080
+- infer api: python -m uvicorn serve:app --port 8000
+- train:     python train.py --data-dir real_sn8_dataset --image-size 256 --epochs 10 --batch-size 2 --lr 2e-4
+- tests:     python -m pytest tests/ -q
+
+## Deployment
+- host: Vercel, Python runtime via @vercel/python (api/index.py)
+- database: Neon Postgres, DATABASE_URL in Vercel project settings
+- upload filter: .vercelignore (checkpoints ~844 MB excluded)

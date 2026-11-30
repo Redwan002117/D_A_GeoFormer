@@ -1,0 +1,27 @@
+# D_A_GeoFormer — session trail
+
+## 2026-11-30 — Neon + Vercel reconfiguration
+
+done:
+- MCP servers registered globally: vercel, neon, github (OAuth pending)
+- Neon schema created: dataset_tiles, epoch_logs, samples, training_runs
+- dataset_tiles synced from real_sn8_dataset (24 tiles, Germany_Training_Public)
+- training_log.csv backfilled: 10 epoch rows, run_id=1
+- dashboard fixed: UTF-16 .env crashed every DB endpoint; db/env.py now decodes by BOM
+  (UTF-8 / UTF-16 / legacy cp1252) and environment wins over file
+- all DB helpers routed through db/env.py:
+  dashboard/dashboard_server.py, db/init_db.py, db/db_logger.py,
+  db/sync_dataset_tiles.py, db/migrate_csv_logs.py
+- .env rewritten as UTF-8 (still gitignored)
+- vercel.json modernized ($schema, maxLambdaSize) + .python-version 3.12
+- .vercelignore added: excludes checkpoints (~844 MB), datasets, .env; only
+  api/, dashboard/, db/ ship
+- UI: new "Commands" tab with 21 copy-to-clipboard Ready-to-Run commands
+- verified: /api/config /api/runs /api/stats/best /api/dataset /api/samples all 200
+- tests: 107 passed
+
+next:
+- user authorizes MCP servers via /mcps (vercel, neon, github)
+- use Neon MCP to run schema/sync operations and verify row counts
+- use Vercel MCP (or CLI) to link/deploy and set DATABASE_URL
+- commit + push to origin/main
