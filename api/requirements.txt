@@ -1,3 +1,7 @@
-fastapi
+# Vercel installs this file for api/index.py (not the root requirements.txt).
+# Pin FastAPI: newer releases enable native OpenTelemetry, and the logger API
+# Vercel's runtime provides is older than the one those releases call, which
+# makes every request fail with a TypeError in fastapi.telemetry._asgi.
+fastapi==0.115.14
 psycopg2-binary
 python-multipart
