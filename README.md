@@ -226,6 +226,55 @@ trade-offs.
 
 ---
 
+## Run the dashboard locally
+
+The dashboard is the same FastAPI app Vercel serves (`api/index.py`); running it
+directly gives you the live UI, the REST API, live sample inference and the
+on-demand test runner.
+
+```powershell
+# Windows PowerShell, from the repo root
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m uvicorn dashboard.dashboard_server:app --reload --port 8080
+```
+
+```bash
+# macOS / Linux
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python -m uvicorn dashboard.dashboard_server:app --reload --port 8080
+```
+
+Open <http://127.0.0.1:8080>. The UI reads everything live from Neon via
+`DATABASE_URL` in `.env`; without it the page still loads but every table shows
+the offline/degraded state.
+
+Useful endpoints while it runs:
+
+| URL | What it returns |
+| --- | --- |
+| `/api/status` | DB clock and live row counts (runs, epochs, samples, artifacts, tiles) |
+| `/api/runs` | Training runs with latest-epoch aggregates |
+| `/api/runs/{id}/epochs` | Full per-epoch history for one run |
+| `/api/samples` | Recent sample records + result images |
+| `/api/dataset` | SpaceNet-8 tile catalogue / held-out split |
+| `/api/artifacts` | Checkpoints, logs and plots in object storage |
+
+Local-only niceties: uploaded samples are processed in place with the current
+checkpoint, and the **Run tests now** button executes the real pytest suite.
+Use `--host 0.0.0.0` if you need to reach it from another machine on your LAN.
+
+If you only want the one-command worker (download → train → sync), see the
+`geoformer` section above. The deployed dashboard at
+<https://geoformer.vercel.app> is read-only for inference because the Vercel
+function has no PyTorch checkpoint; uploads there are queued for
+`python dashboard/process_samples.py`.
+
+---
+
 ## Quickstart commands
 
 ```bash

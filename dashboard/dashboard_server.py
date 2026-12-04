@@ -126,6 +126,7 @@ def list_runs():
         cur.execute(
             """
             SELECT r.id, r.run_name, r.model_type, r.data_source, r.notes, r.created_at,
+                   r.metric_trustworthy, r.parent_run_id,
                    COUNT(e.id) AS n_epochs,
                    MAX(e.epoch) AS last_epoch,
                    MIN(e.val_loss) AS best_val_loss,
@@ -292,6 +293,49 @@ def best_stats():
             row = cur.fetchone()
             result[cls] = dict(row) if row else None
         return JSONResponse(result)
+    finally:
+        conn.close()
+
+
+@app.get("/api/status")
+def system_status():
+    """One small query behind the dashboard's telemetry strip.
+
+    Reports the database clock plus the live row counts the UI shows in its
+    header rail. Deliberately returns 200 with ``db: false`` instead of a
+    5xx when Neon is unreachable -- the dashboard should render a degraded
+    state with a real error message, not a generic failed fetch.
+    """
+    try:
+        conn = get_conn()
+    except Exception as e:  # noqa: BLE001 -- surface the real reason to the UI
+        return JSONResponse({"db": False, "error": str(e)})
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            SELECT now() AS db_time,
+                   (SELECT count(*) FROM training_runs) AS runs,
+                   (SELECT count(*) FROM epoch_logs) AS epochs,
+                   (SELECT count(*) FROM samples) AS samples,
+                   (SELECT count(*) FROM samples WHERE status = 'pending') AS pending_samples,
+                   (SELECT count(*) FROM artifacts) AS artifacts,
+                   (SELECT count(*) FROM dataset_tiles) AS dataset_tiles
+            """
+        )
+        db_time, runs, epochs, samples, pending, artifacts, tiles = cur.fetchone()
+        return JSONResponse({
+            "db": True,
+            "db_time": db_time.isoformat(),
+            "runs": runs,
+            "epochs": epochs,
+            "samples": samples,
+            "pending_samples": pending,
+            "artifacts": artifacts,
+            "dataset_tiles": tiles,
+        })
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"db": False, "error": str(e)})
     finally:
         conn.close()
 
