@@ -42,9 +42,13 @@ real_flood_sample.jpg
 # Dev-only material not imported at runtime
 tests/
 notebooks/
-docs/
-*.md
 training_log*.csv
+
+# Keep docs available for the dashboard Documentation page.
+# (MANUAL.md is large but useful; included intentionally.)
+!README.md
+!docs/
+!docs/*.md
 
 # Secrets -- DATABASE_URL belongs in the Vercel project settings, never in
 # the upload bundle.

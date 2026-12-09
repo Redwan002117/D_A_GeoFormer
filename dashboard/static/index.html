@@ -457,6 +457,72 @@
     .tele:last-child { margin-left: 0; }
     .grid.cols-2 { grid-template-columns: 1fr; }
   }
+
+  /* Training control */
+  .train-controls { display:grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap:14px; }
+  .train-box { border:1px solid var(--hairline); background:var(--panel-2); border-radius:10px; padding:14px; }
+  .train-box h3 { margin:0 0 8px; font:600 14px/1.2 var(--font-display); }
+  .train-box p { margin:0 0 10px; font-size:12.5px; color:var(--text-dim); line-height:1.65; }
+  .field-row { display:flex; gap:10px; align-items:end; flex-wrap:wrap; margin-top:10px; }
+  .field { display:flex; flex-direction:column; gap:6px; min-width:180px; flex:1; }
+  .field label { font:500 10px var(--font-mono); color:var(--text-faint); text-transform:uppercase; letter-spacing:.1em; }
+  .field select, .field input {
+    appearance:none; background:#071522; border:1px solid var(--border); color:var(--text);
+    font:12px var(--font-mono); padding:9px 10px; border-radius:8px; outline:none;
+  }
+  .field select:focus, .field input:focus { border-color:var(--accent); }
+  .btn-primary {
+    appearance:none; border:1px solid rgba(47,216,201,.35); background:linear-gradient(180deg,#1a7a75,#125f5d); color:#eafffd;
+    font:600 12px var(--font-display); padding:10px 14px; border-radius:8px; cursor:pointer; white-space:nowrap;
+  }
+  .btn-primary:hover { filter:brightness(1.08); }
+  .btn-primary:disabled { opacity:.55; cursor:not-allowed; }
+  .status-box { margin-top:12px; padding:12px; border-radius:8px; border:1px solid var(--border); background:#071522; font:12px/1.7 var(--font-mono); color:var(--text-dim); white-space:pre-wrap; min-height:54px; }
+  .status-box.ok { border-color:rgba(85,209,138,.35); color:#cfeedd; }
+  .status-box.warn { border-color:rgba(255,179,92,.35); color:#ffe6c7; }
+  .status-box.err { border-color:rgba(255,107,129,.35); color:#ffd7de; }
+  .mini-kv { display:grid; grid-template-columns:140px 1fr; gap:6px 10px; font-size:12px; }
+  .mini-kv .k { color:var(--text-faint); font:500 10px var(--font-mono); text-transform:uppercase; letter-spacing:.08em; padding-top:3px; }
+  .mini-kv .v { color:var(--text-dim); line-height:1.6; }
+
+  /* Docs page */
+  .docs-layout { display:grid; grid-template-columns: 320px minmax(0,1fr); gap:16px; align-items:start; }
+  .docs-list { display:flex; flex-direction:column; gap:10px; max-height:72vh; overflow:auto; padding-right:4px; }
+  .docs-search { width:100%; background:#071522; border:1px solid var(--border); color:var(--text); font:12px var(--font-mono); padding:10px 12px; border-radius:8px; outline:none; margin-bottom:10px; }
+  .docs-search:focus { border-color:var(--accent); }
+  .docs-group-title { font:600 10px var(--font-mono); color:var(--text-faint); text-transform:uppercase; letter-spacing:.14em; margin:10px 0 8px; }
+  .doc-item {
+    width:100%; text-align:left; appearance:none; border:1px solid var(--hairline); background:var(--panel-2); color:inherit;
+    padding:10px 11px; border-radius:9px; cursor:pointer; display:block;
+  }
+  .doc-item:hover { border-color:var(--border-strong); background:#14283d; }
+  .doc-item.active { border-color:rgba(47,216,201,.4); background:rgba(47,216,201,.06); box-shadow:inset 0 0 0 1px rgba(47,216,201,.12); }
+  .doc-item-title { display:block; font:600 13px/1.3 var(--font-display); color:var(--text); margin-bottom:4px; }
+  .doc-item-meta { display:block; font:10px/1.5 var(--font-mono); color:var(--text-faint); }
+  .doc-item-desc { display:block; font:11.5px/1.55 var(--font-body); color:var(--text-dim); margin-top:5px; }
+  .doc-view { min-width:0; }
+  .doc-header { padding-bottom:12px; margin-bottom:14px; border-bottom:1px solid var(--hairline); }
+  .doc-header h2 { margin:0; font-size:22px; }
+  .doc-meta { margin-top:8px; font:11px var(--font-mono); color:var(--text-faint); display:flex; gap:10px; flex-wrap:wrap; }
+  .doc-content { font-size:14px; line-height:1.75; color:var(--text-dim); overflow-wrap:anywhere; }
+  .doc-content h1,.doc-content h2,.doc-content h3,.doc-content h4 { color:var(--text); font-family:var(--font-display); line-height:1.25; margin:1.2em 0 .55em; }
+  .doc-content h1 { font-size:28px; margin-top:0; }
+  .doc-content h2 { font-size:20px; padding-bottom:.25em; border-bottom:1px solid var(--hairline); }
+  .doc-content h3 { font-size:16px; }
+  .doc-content p,.doc-content ul,.doc-content ol,.doc-content pre,.doc-content table,.doc-content blockquote { margin:0 0 1em; }
+  .doc-content ul,.doc-content ol { padding-left:1.4em; }
+  .doc-content li { margin:.28em 0; }
+  .doc-content code { font-family:var(--font-mono); font-size:.92em; background:#081827; border:1px solid #18324a; padding:1px 5px; border-radius:5px; color:#cfe9ff; }
+  .doc-content pre { background:#07131f; border:1px solid var(--border); border-radius:10px; padding:14px; overflow:auto; }
+  .doc-content pre code { background:transparent; border:0; padding:0; color:#d7e8f8; display:block; white-space:pre; }
+  .doc-content a { color:var(--accent); text-decoration:none; }
+  .doc-content a:hover { text-decoration:underline; }
+  .doc-content table { width:100%; border-collapse:collapse; font-size:13px; display:block; overflow:auto; }
+  .doc-content th,.doc-content td { border:1px solid var(--border); padding:8px 10px; vertical-align:top; }
+  .doc-content th { background:#102235; color:var(--text); text-align:left; }
+  .doc-content blockquote { border-left:3px solid var(--accent); padding:8px 12px; background:#0a1a2a; color:var(--text-dim); }
+  .doc-empty { color:var(--text-faint); font-size:13px; padding:18px; border:1px dashed var(--border); border-radius:10px; background:var(--panel-2); }
+  @media (max-width: 980px) { .train-controls,.docs-layout { grid-template-columns: 1fr; } .docs-list { max-height:none; } }
 </style>
 </head>
 <body>
@@ -490,6 +556,7 @@
     <button data-tab="dataset"><span class="ch">04</span>Dataset</button>
     <button data-tab="samples"><span class="ch">05</span>Samples<span class="count" id="samplesCount"></span></button>
     <button data-tab="commands"><span class="ch">06</span>Commands</button>
+    <button data-tab="docs"><span class="ch">07</span>Docs</button>
   </nav>
 
   <div class="telemetry" aria-label="Live telemetry">
@@ -562,6 +629,52 @@
 
   <!-- ================= TRAINING ================= -->
   <section id="tab-training" hidden>
+    <div class="grid">
+      <div class="card wide">
+        <div class="card-head">
+          <h2>Training control <span class="dim">Vercel orchestrates, GPU machine trains</span></h2>
+          <span class="pill status-queued">serving-only on Vercel</span>
+        </div>
+        <div class="train-controls">
+          <div class="train-box">
+            <h3>Run training</h3>
+            <p>The live Vercel dashboard cannot execute PyTorch training (no GPU, no training deps, serverless limits). Use this panel to copy the exact command or dispatch to a configured external worker.</p>
+            <div class="field-row">
+              <div class="field">
+                <label for="trainPreset">Preset</label>
+                <select id="trainPreset">
+                  <option value="gpu">GPU / Colab (recommended)</option>
+                  <option value="local">Local CPU</option>
+                  <option value="smoke">Smoke test</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="trainNote">Note (optional, sent to worker)</label>
+                <input id="trainNote" type="text" maxlength="200" placeholder="e.g. rerun after dataset sync">
+              </div>
+              <button class="btn-primary" id="trainDispatchBtn" type="button">Start training</button>
+            </div>
+            <div class="copy-row">
+              <button class="copy-btn" id="copyTrainCmdBtn" type="button">Copy command</button>
+              <span class="copy-state" id="copyTrainCmdState"></span>
+            </div>
+            <div class="status-box" id="trainDispatchStatus">Ready. Pick a preset and click Start training.</div>
+          </div>
+          <div class="train-box">
+            <h3>What this does</h3>
+            <div class="mini-kv">
+              <div class="k">Can Vercel train?</div><div class="v">No. Vercel only serves the dashboard/API.</div>
+              <div class="k">Where training runs</div><div class="v">Local GPU/CPU machine, Colab, or your own worker/runner.</div>
+              <div class="k">After training</div><div class="v">`geoformer up` / sync uploads epoch logs to Neon and artifacts to Blob; this dashboard picks them up automatically.</div>
+              <div class="k">One-click dispatch</div><div class="v" id="trainDispatchMode">Checking configuration&hellip;</div>
+              <div class="k">Command</div><div class="v"><code id="trainCommandPreview">geoformer up --preset gpu</code></div>
+            </div>
+            <div class="note" style="margin-top:10px">To enable real one-click dispatch, set <code>TRAINING_DISPATCH_WEBHOOK_URL</code> (and optionally <code>TRAINING_DISPATCH_TOKEN</code>) in Vercel project env. The endpoint should trigger your trusted worker (GitHub Actions / VM / Colab runner).</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="grid">
       <div class="card wide">
         <div class="card-head">
@@ -837,6 +950,32 @@
     </div>
   </section>
 
+  <!-- ================= DOCS ================= -->
+  <section id="tab-docs" hidden>
+    <div class="grid">
+      <div class="card wide">
+        <div class="card-head">
+          <h2>Documentation <span class="dim">guides, runbooks, and project references</span></h2>
+          <span class="dim" id="docsCount"></span>
+        </div>
+        <p class="desc" style="margin-bottom:14px">All project docs and guides are wired here from the repository. Use this page for setup, training, deployment, and reference without leaving the dashboard.</p>
+        <div class="docs-layout">
+          <div>
+            <input class="docs-search" id="docsSearch" type="search" placeholder="Filter docs..." aria-label="Filter documentation">
+            <div id="docsList" class="docs-list"><div class="note">Loading docs&hellip;</div></div>
+          </div>
+          <div class="doc-view">
+            <div class="doc-header">
+              <h2 id="docTitle">Select a document</h2>
+              <div class="doc-meta" id="docMeta">Choose a guide from the list.</div>
+            </div>
+            <div id="docContent" class="doc-content"><div class="doc-empty">Documentation content will appear here.</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <dialog id="sampleDialog" class="sample-dialog" aria-labelledby="sampleDialogTitle">
     <div class="dialog-body" id="sampleDialogBody"></div>
   </dialog>
@@ -957,6 +1096,8 @@ document.getElementById('tabNav').addEventListener('click', e => {
   if (btn.dataset.tab === 'analytics') renderAnalytics();
   if (btn.dataset.tab === 'dataset') { loadDataset(); loadArtifacts(); }
   if (btn.dataset.tab === 'samples') { loadSamples(); loadReferenceTiles(); }
+  if (btn.dataset.tab === 'training') loadTrainingOptions();
+  if (btn.dataset.tab === 'docs') loadDocs();
 });
 
 /* ---------------- cheatsheet copy buttons ---------------- */
@@ -1854,6 +1995,253 @@ window.addEventListener('resize', () => {
   if (analyticsRendered) drawBarChart();
 });
 
+/* ---------------- Training control ---------------- */
+let trainingOptionsCache = null;
+
+function currentTrainPreset() {
+  return document.getElementById('trainPreset')?.value || 'gpu';
+}
+
+function updateTrainCommandPreview() {
+  const preset = currentTrainPreset();
+  const cmd = trainingOptionsCache?.commands?.[navigator.platform.toLowerCase().includes('win') ? 'windows' : 'linux']?.[preset]
+    || trainingOptionsCache?.commands?.linux?.[preset]
+    || `geoformer up --preset ${preset}`;
+  const el = document.getElementById('trainCommandPreview');
+  if (el) el.textContent = cmd;
+  return cmd;
+}
+
+async function loadTrainingOptions() {
+  try {
+    if (!trainingOptionsCache) trainingOptionsCache = await fetchJSON('/api/training/options');
+    const opts = trainingOptionsCache;
+    const mode = document.getElementById('trainDispatchMode');
+    if (mode) mode.innerHTML = opts.dispatch_configured
+      ? '<span class="ok">Configured.</span> This button will POST to the configured training webhook.'
+      : '<span class="flag">Manual mode.</span> No webhook configured; the button will show exact commands/instructions.';
+    updateTrainCommandPreview();
+  } catch (e) {
+    const mode = document.getElementById('trainDispatchMode');
+    if (mode) mode.textContent = 'Could not load training options.';
+  }
+}
+
+function setTrainStatus(text, cls) {
+  const box = document.getElementById('trainDispatchStatus');
+  if (!box) return;
+  box.className = `status-box ${cls || ''}`.trim();
+  box.textContent = text;
+}
+
+document.getElementById('trainPreset').addEventListener('change', updateTrainCommandPreview);
+document.getElementById('copyTrainCmdBtn').addEventListener('click', async () => {
+  const cmd = updateTrainCommandPreview();
+  const state = document.getElementById('copyTrainCmdState');
+  try { await navigator.clipboard.writeText(cmd); state.textContent = 'Copied.'; }
+  catch { state.textContent = 'Copy failed; select manually.'; }
+  setTimeout(() => { state.textContent = ''; }, 1500);
+});
+
+document.getElementById('trainDispatchBtn').addEventListener('click', async () => {
+  const btn = document.getElementById('trainDispatchBtn');
+  const preset = currentTrainPreset();
+  const note = document.getElementById('trainNote').value || '';
+  btn.disabled = true;
+  setTrainStatus(`Requesting ${preset} training...`, 'warn');
+  try {
+    const res = await fetchJSON('/api/training/dispatch', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({preset, note}),
+    });
+    if (res.mode === 'manual') {
+      setTrainStatus(
+        `Training cannot run on Vercel.\n\n${res.message}\n\nRun this command on a GPU/CPU machine:\n${res.command}\n\nNext steps:\n- ${(res.next_steps || []).join('\n- ')}`,
+        'warn'
+      );
+      logEvent('warn', 'TRAIN', `Manual training requested (${preset}).`);
+    } else if (res.ok) {
+      setTrainStatus(`Dispatch sent (${preset}).\n\n${res.message}\nWorker status: ${res.status_code}\n${res.worker_response_preview ? `\nWorker response:\n${res.worker_response_preview}` : ''}`, 'ok');
+      logEvent('data', 'TRAIN', `Training dispatch sent (${preset}).`);
+    } else {
+      setTrainStatus(`Dispatch failed (${preset}).\n\n${res.message || 'Unknown error'}\n\nFallback command:\n${res.command || updateTrainCommandPreview()}`, 'err');
+      logEvent('error', 'TRAIN', `Training dispatch failed (${preset}).`);
+    }
+  } catch (e) {
+    setTrainStatus(`Training request failed: ${e.message}\n\nRun manually:\n${updateTrainCommandPreview()}`, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* ---------------- Docs page ---------------- */
+let docsCache = null;
+let activeDocPath = null;
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderInlineMd(text) {
+  let s = escapeHtml(text);
+  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, label, href) => {
+    const safeHref = href.replace(/"/g, '&quot;');
+    if (safeHref.endsWith('.md') && !safeHref.startsWith('http')) {
+      const docPath = safeHref.startsWith('docs/') ? safeHref : (safeHref === 'README.md' ? 'README.md' : `docs/${safeHref}`);
+      return `<a href="#" data-doc-link="${escapeHtml(docPath)}">${label}</a>`;
+    }
+    const ext = /^https?:\/\//i.test(safeHref);
+    return `<a href="${safeHref}" ${ext ? 'target="_blank" rel="noopener noreferrer"' : ''}>${label}</a>`;
+  });
+  return s;
+}
+
+function renderMarkdown(md) {
+  const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
+  let html = '';
+  let inCode = false;
+  let codeLang = '';
+  let code = [];
+  let para = [];
+  let listType = null;
+  let blockquote = [];
+
+  const flushPara = () => { if (para.length) { html += `<p>${renderInlineMd(para.join(' '))}</p>`; para = []; } };
+  const flushList = () => { if (listType) { html += `</${listType}>`; listType = null; } };
+  const flushQuote = () => {
+    if (blockquote.length) { html += `<blockquote><p>${renderInlineMd(blockquote.join(' '))}</p></blockquote>`; blockquote = []; }
+  };
+  const flushCode = () => {
+    html += `<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`;
+    inCode = false; codeLang = ''; code = [];
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.startsWith('```')) {
+      if (inCode) { flushCode(); continue; }
+      flushPara(); flushList(); flushQuote();
+      inCode = true; codeLang = line.slice(3).trim(); code = [];
+      continue;
+    }
+    if (inCode) { code.push(line); continue; }
+
+    if (!line.trim()) { flushPara(); flushList(); flushQuote(); continue; }
+
+    const heading = line.match(/^(#{1,4})\s+(.*)$/);
+    if (heading) {
+      flushPara(); flushList(); flushQuote();
+      const level = heading[1].length;
+      html += `<h${level}>${renderInlineMd(heading[2].trim())}</h${level}>`;
+      continue;
+    }
+
+    const quote = line.match(/^>\s?(.*)$/);
+    if (quote) { flushPara(); flushList(); blockquote.push(quote[1]); continue; }
+    flushQuote();
+
+    const ul = line.match(/^\s*[-*]\s+(.*)$/);
+    const ol = line.match(/^\s*\d+\.\s+(.*)$/);
+    if (ul || ol) {
+      flushPara();
+      const type = ol ? 'ol' : 'ul';
+      if (listType && listType !== type) flushList();
+      if (!listType) { listType = type; html += `<${type}>`; }
+      html += `<li>${renderInlineMd((ul ? ul[1] : ol[1]).trim())}</li>`;
+      continue;
+    }
+
+    // table
+    if (line.includes('|') && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]+$/.test(lines[i+1])) {
+      flushPara(); flushList(); flushQuote();
+      const parseRow = (row) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+      const headers = parseRow(line);
+      i += 2; // skip separator
+      const rows = [];
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim()) { rows.push(parseRow(lines[i])); i++; }
+      i--;
+      html += '<table><thead><tr>' + headers.map(h => `<th>${renderInlineMd(h)}</th>`).join('') + '</tr></thead><tbody>';
+      rows.forEach(r => { html += '<tr>' + r.map(c => `<td>${renderInlineMd(c)}</td>`).join('') + '</tr>'; });
+      html += '</tbody></table>';
+      continue;
+    }
+
+    para.push(line.trim());
+  }
+  if (inCode) flushCode();
+  flushPara(); flushList(); flushQuote();
+  return html || '<div class="doc-empty">This document is empty.</div>';
+}
+
+function renderDocsList() {
+  const root = document.getElementById('docsList');
+  const q = (document.getElementById('docsSearch').value || '').trim().toLowerCase();
+  const docs = (docsCache?.docs || []).filter(d => {
+    if (!q) return true;
+    return `${d.title} ${d.path} ${d.category} ${d.description || ''}`.toLowerCase().includes(q);
+  });
+  document.getElementById('docsCount').textContent = `${docs.length} docs`;
+  if (!docs.length) { root.innerHTML = '<div class="doc-empty">No docs match that filter.</div>'; return; }
+  const groups = {};
+  docs.forEach(d => { (groups[d.category] = groups[d.category] || []).push(d); });
+  root.innerHTML = Object.entries(groups).map(([cat, items]) => `
+    <div class="docs-group">
+      <div class="docs-group-title">${esc(cat)}</div>
+      ${items.map(d => `
+        <button type="button" class="doc-item ${activeDocPath === d.path ? 'active' : ''}" data-doc-path="${esc(d.path)}">
+          <span class="doc-item-title">${esc(d.title)}</span>
+          <span class="doc-item-meta">${esc(d.path)}${d.exists ? '' : ' ? missing'}</span>
+          <span class="doc-item-desc">${esc(d.description || '')}</span>
+        </button>`).join('')}
+    </div>`).join('');
+  root.querySelectorAll('[data-doc-path]').forEach(btn => {
+    btn.addEventListener('click', () => loadDocContent(btn.dataset.docPath));
+  });
+}
+
+async function loadDocs() {
+  const root = document.getElementById('docsList');
+  try {
+    if (!docsCache) docsCache = await fetchJSON('/api/docs');
+    renderDocsList();
+    if (!activeDocPath) {
+      const first = (docsCache.docs || []).find(d => d.exists) || (docsCache.docs || [])[0];
+      if (first) await loadDocContent(first.path);
+    }
+  } catch (e) {
+    root.innerHTML = `<div class="doc-empty">Could not load docs: ${esc(e.message)}</div>`;
+  }
+}
+
+async function loadDocContent(path) {
+  activeDocPath = path;
+  renderDocsList();
+  const title = document.getElementById('docTitle');
+  const meta = document.getElementById('docMeta');
+  const content = document.getElementById('docContent');
+  title.textContent = path;
+  meta.textContent = 'Loading...';
+  content.innerHTML = '<div class="note">Loading document...</div>';
+  try {
+    const doc = await fetchJSON(`/api/docs/content?path=${encodeURIComponent(path)}`);
+    title.textContent = doc.title || doc.path;
+    meta.innerHTML = `<span>${esc(doc.path)}</span><span>${esc(doc.category || '')}</span>${doc.truncated ? '<span class="flag">truncated for display</span>' : ''}`;
+    content.innerHTML = renderMarkdown(doc.content || '');
+    content.querySelectorAll('[data-doc-link]').forEach(a => {
+      a.addEventListener('click', (e) => { e.preventDefault(); loadDocContent(a.dataset.docLink); });
+    });
+  } catch (e) {
+    content.innerHTML = `<div class="doc-empty">Could not load document: ${esc(e.message)}</div>`;
+    meta.textContent = path;
+  }
+}
+
+document.getElementById('docsSearch').addEventListener('input', renderDocsList);
+
 async function loadConfig() {
   try {
     const cfg = await fetchJSON('/api/config');
@@ -1984,6 +2372,7 @@ loadRuns();
 loadDataset();
 loadSamples();
 loadReferenceTiles();
+loadTrainingOptions();
 </script>
 </body>
 </html>
