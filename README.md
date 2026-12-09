@@ -721,7 +721,8 @@ This repository is being aligned to the flood-impact workflow described in [docs
 Current implemented detection classes (model/checkpoint/dashboard):
 - ackground
 - uilding
-- oad
+- 
+oad
 - looded
 
 Current dashboard capability:
@@ -733,3 +734,7 @@ Planned extensions to fully match the spec:
 - Agricultural field / cropland segmentation class.
 - Permanent-water vs floodwater separation.
 - Georeferenced vector export (GeoJSON/GeoTIFF) and before/after impact statistics.
+
+## GPU Training Guide
+
+See [`docs/GPU_TRAINING_GUIDE.md`](docs/GPU_TRAINING_GUIDE.md) for connecting a local/Colab/remote NVIDIA GPU, configuring Neon/Blob sync, and verifying training appears in the dashboard.
