@@ -714,4 +714,22 @@ If you use this work, please cite the thesis:
 
 > Dual-Axis GeoFormer: Exploiting Global-Local Dependencies for Multiclass Flood Segmentation of Narrow Infrastructure via MaxViT.
 
-Repository: https://github.com/Redwan002117/D_A_GeoFormer
+Repository: https://github.com/Redwan002117/D_A_GeoFormer## Flood Detection & Geospatial Scope
+
+This repository is being aligned to the flood-impact workflow described in [docs/FLOOD_DETECTION_SPEC.md](docs/FLOOD_DETECTION_SPEC.md).
+
+Current implemented detection classes (model/checkpoint/dashboard):
+- ackground
+- uilding
+- oad
+- looded
+
+Current dashboard capability:
+- Select a local reference terrain tile (SpaceNet-8 index) or upload a pre/post pair.
+- Optionally compare a reference pre-event image against a newly uploaded current-condition image.
+- Run live inference with the selected checkpoint and store the result as a sample record.
+
+Planned extensions to fully match the spec:
+- Agricultural field / cropland segmentation class.
+- Permanent-water vs floodwater separation.
+- Georeferenced vector export (GeoJSON/GeoTIFF) and before/after impact statistics.

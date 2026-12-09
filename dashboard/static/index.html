@@ -317,7 +317,26 @@
   }
   .dropzone:hover, .dropzone:focus-within { border-color: var(--accent); background: var(--accent-soft); }
   .dropzone label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--text-dim); cursor: pointer; }
-  .dropzone input[type=file] { color: var(--text-faint); font-size: 11.5px; max-width: 160px; }
+  .dropzone input[type=file], .dropzone select {
+    display: block; margin-top: 8px; font-size: 11.5px; color: var(--text-dim);
+    font-family: var(--font-mono); max-width: 100%; width: 100%;
+    background: #071522; border: 1px solid var(--border); border-radius: 6px; padding: 7px 8px;
+  }
+  .dropzone input[type=file] { color: var(--text-faint); }
+  .mode-switch { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
+  .mode-btn { appearance:none; border:1px solid var(--border); background:#071522; color:var(--text-dim); font:600 11px var(--font-mono); padding:8px 12px; border-radius:8px; cursor:pointer; }
+  .mode-btn.active { color:var(--accent); border-color:var(--accent); background:var(--accent-soft); }
+  .ref-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:10px; max-height:320px; overflow:auto; margin-top:10px; }
+  .ref-card { border:1px solid var(--border); background:var(--panel-2); border-radius:9px; overflow:hidden; cursor:pointer; text-align:left; padding:0; }
+  .ref-card:hover { border-color:var(--border-strong); transform:translateY(-1px); }
+  .ref-card.active { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+  .ref-card img { width:100%; aspect-ratio:1/1; object-fit:cover; display:block; background:#050d16; }
+  .ref-meta { padding:7px 8px; font:10px var(--font-mono); color:var(--text-faint); line-height:1.45; }
+  .ref-meta b { display:block; color:var(--text-dim); font-size:10px; margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ref-preview { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+  .ref-preview figure { margin:0; }
+  .ref-preview img { width:100%; border-radius:8px; border:1px solid var(--border); aspect-ratio:1/1; object-fit:cover; background:#050d16; }
+  .ref-preview figcaption { font:10px var(--font-mono); color:var(--text-faint); margin-top:5px; text-transform:uppercase; letter-spacing:.08em; }
   .dropzone input[type=file]::file-selector-button {
     background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px;
     padding: 5px 10px; font-size: 11px; font-family: var(--font-body); cursor: pointer; margin-right: 8px;
@@ -653,16 +672,48 @@
   <section id="tab-samples" hidden>
     <div class="grid cols-2">
       <div class="card">
-        <h2>Submit new sample <span class="dim">live detection</span></h2>
-        <p class="desc">Upload a pre-event / post-event image pair. Inference runs immediately against
-          the current best checkpoint &mdash; no manual step, the result appears below the form.</p>
+        <div class="card-head"><h2>Detect condition <span class="dim">reference or upload</span></h2></div>
+        <p class="desc">Pick a reference terrain tile from the local dataset, or upload your own pre/post pair. The model compares pre-event and current/post-event imagery and classifies building, road and flooded pixels.</p>
         <div id="uploadsDisabledNote" class="note" hidden></div>
-        <form id="sampleForm">
+
+        <div class="mode-switch" role="tablist" aria-label="Detection mode">
+          <button type="button" class="mode-btn active" data-mode="reference" id="modeReference">Reference terrain</button>
+          <button type="button" class="mode-btn" data-mode="upload" id="modeUpload">Upload pair</button>
+        </div>
+
+        <div id="referencePanel">
+          <div class="dropzone">
+            <label>Reference area / AOI
+              <select id="refAoiFilter"><option value="">All areas</option></select>
+            </label>
+          </div>
+          <div class="note" id="refStatus" style="margin-top:10px">Loading reference tiles&hellip;</div>
+          <div id="refGrid" class="ref-grid" aria-label="Reference terrain tiles"></div>
+
+          <div id="refPreview" class="ref-preview" hidden>
+            <figure><img id="refPreImg" alt="Selected reference pre-event image"><figcaption>Reference pre-event</figcaption></figure>
+            <figure><img id="refPostImg" alt="Selected reference post-event or current image"><figcaption id="refPostCaption">Reference post-event</figcaption></figure>
+          </div>
+
+          <div class="dropzone" style="margin-top:12px">
+            <label>Current condition image (optional)
+              <input type="file" id="refCurrentFile" accept="image/*">
+            </label>
+            <div class="note" style="margin-top:6px">Leave empty to use the dataset's known post-event image for the selected tile. Upload a current image to compare the reference pre-event terrain against a new condition.</div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap">
+            <button type="button" class="primary" id="runReferenceBtn">Detect selected terrain</button>
+            <span class="dim" id="refSelectionLabel">No tile selected.</span>
+          </div>
+        </div>
+
+        <form id="sampleForm" hidden>
           <div class="dropzone"><label>Pre-event image <input type="file" name="pre" accept="image/*" required></label></div>
           <div class="dropzone"><label>Post-event image <input type="file" name="post" accept="image/*" required></label></div>
           <button type="submit" class="primary">Detect now</button>
         </form>
-        <div id="sampleStatus"></div>
+
+        <div id="sampleStatus" style="margin-top:10px"></div>
         <div id="liveResult" hidden style="margin-top:14px">
           <img id="liveResultImg" style="width:100%; border-radius:10px; border:1px solid var(--border)">
           <div id="liveResultClasses" style="margin-top:8px; font-size:12.5px; color:var(--text-faint)"></div>
@@ -670,8 +721,8 @@
         </div>
       </div>
       <div class="card">
-        <div class="card-head"><h2>Recent samples</h2><span class="count" id="samplesGalleryCount"></span></div>
-        <div class="note" style="margin:-4px 0 10px">Click any sample to expand the full record, pixel breakdown and checkpoint used.</div>
+        <div class="card-head"><h2>Recent detections</h2><span class="count" id="samplesGalleryCount"></span></div>
+        <div class="note" style="margin:-4px 0 10px">Click any record to expand the full result, pixel breakdown and source/checkpoint used.</div>
         <div id="samplesGallery" class="samples-gallery"></div>
       </div>
     </div>
@@ -905,7 +956,7 @@ document.getElementById('tabNav').addEventListener('click', e => {
   logEvent('info', 'UI', `View → ${btn.dataset.tab}.`);
   if (btn.dataset.tab === 'analytics') renderAnalytics();
   if (btn.dataset.tab === 'dataset') { loadDataset(); loadArtifacts(); }
-  if (btn.dataset.tab === 'samples') loadSamples();
+  if (btn.dataset.tab === 'samples') { loadSamples(); loadReferenceTiles(); }
 });
 
 /* ---------------- cheatsheet copy buttons ---------------- */
@@ -1081,15 +1132,18 @@ function renderHeroStats(bestStats) {
    ['statRoad', 'statRoadHint', 'road']].forEach(([valId, hintId, cls]) => {
     const best = bestStats ? bestStats[cls] : null;
     if (best) {
-      document.getElementById(valId).textContent = best.f1.toFixed(3);
-      document.getElementById(hintId).textContent = `${best.run_name} · epoch ${best.epoch}`;
+      document.getElementById(valId).textContent = Number(best.f1).toFixed(3);
+      const trust = best.trustworthy === false ? ' ? legacy metric' : '';
+      document.getElementById(hintId).textContent = `${best.run_name} ? epoch ${best.epoch}${trust}`;
+      document.getElementById(hintId).title = best.trustworthy === false
+        ? 'This value comes from a pre-ConfusionAccumulator run and is not a validated benchmark result.'
+        : '';
     } else {
-      document.getElementById(valId).textContent = '&mdash;';
-      document.getElementById(hintId).textContent = 'no trusted epoch yet';
+      document.getElementById(valId).textContent = '?';
+      document.getElementById(hintId).textContent = 'no epoch data';
     }
   });
 }
-
 function classCollapsedAtLatest(row) {
   const out = [];
   if (row.pred_images_building === 0) out.push('building');
@@ -1478,6 +1532,144 @@ async function loadArtifacts() {
   }
 }
 
+/* ---------------- Reference terrain selector ---------------- */
+let referenceTiles = [];
+let selectedReferenceTile = null;
+
+function setDetectMode(mode) {
+  const ref = mode === 'reference';
+  document.getElementById('referencePanel').hidden = !ref;
+  document.getElementById('sampleForm').hidden = ref;
+  document.querySelectorAll('.mode-btn[data-mode]').forEach(btn => btn.classList.toggle('active', btn.dataset.mode === mode));
+}
+
+document.querySelectorAll('.mode-btn[data-mode]').forEach(btn => {
+  btn.addEventListener('click', () => setDetectMode(btn.dataset.mode));
+});
+
+function renderReferenceTiles() {
+  const grid = document.getElementById('refGrid');
+  const aoi = document.getElementById('refAoiFilter').value;
+  const tiles = referenceTiles.filter(t => !aoi || t.aoi === aoi);
+  if (!tiles.length) {
+    grid.innerHTML = '<div class="note">No reference tiles available for this filter.</div>';
+    return;
+  }
+  grid.innerHTML = tiles.map(t => `
+    <button type="button" class="ref-card ${selectedReferenceTile && selectedReferenceTile.tile_id === t.tile_id ? 'active' : ''}" data-tile-id="${esc(t.tile_id)}">
+      <img src="${esc(t.pre_url)}" alt="Reference tile ${esc(t.tile_id)}" loading="lazy">
+      <div class="ref-meta">
+        <b title="${esc(t.tile_id)}">${esc(t.tile_id)}</b>
+        <div>${esc(t.aoi)}</div>
+        <div>${t.has_flooded_pixels ? 'flood pixels present' : 'no flood pixels'}</div>
+      </div>
+    </button>`).join('');
+  grid.querySelectorAll('.ref-card[data-tile-id]').forEach(card => {
+    card.addEventListener('click', () => {
+      const tile = referenceTiles.find(t => t.tile_id === card.dataset.tileId);
+      if (tile) selectReferenceTile(tile);
+    });
+  });
+}
+
+function selectReferenceTile(tile) {
+  selectedReferenceTile = tile;
+  document.getElementById('refSelectionLabel').textContent = `${tile.tile_id} (${tile.aoi})`;
+  document.getElementById('refPreview').hidden = false;
+  document.getElementById('refPreImg').src = tile.pre_url;
+  const current = document.getElementById('refCurrentFile').files[0];
+  if (current) {
+    document.getElementById('refPostImg').src = URL.createObjectURL(current);
+    document.getElementById('refPostCaption').textContent = 'Current upload';
+  } else {
+    document.getElementById('refPostImg').src = tile.post_url;
+    document.getElementById('refPostCaption').textContent = 'Reference post-event';
+  }
+  renderReferenceTiles();
+}
+
+document.getElementById('refAoiFilter').addEventListener('change', renderReferenceTiles);
+document.getElementById('refCurrentFile').addEventListener('change', () => {
+  if (selectedReferenceTile) selectReferenceTile(selectedReferenceTile);
+});
+
+async function loadReferenceTiles() {
+  const status = document.getElementById('refStatus');
+  try {
+    const data = await fetchJSON('/api/reference-tiles?limit=200');
+    referenceTiles = data.tiles || [];
+    const select = document.getElementById('refAoiFilter');
+    const aois = data.aois && data.aois.length ? data.aois : [...new Set(referenceTiles.map(t => t.aoi).filter(Boolean))].sort();
+    select.innerHTML = '<option value="">All areas</option>' + aois.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('');
+    if (!referenceTiles.length) {
+      status.textContent = data.reason || 'No local reference tiles found.';
+      document.getElementById('refGrid').innerHTML = '<div class="note">Reference selector needs local dataset files (real_sn8_dataset or real_sn8_dataset_full).</div>';
+      return;
+    }
+    status.textContent = `${referenceTiles.length} reference tile(s) available${data.source ? ` from ${data.source}` : ''}. Select one, then run detection.`;
+    selectReferenceTile(referenceTiles[0]);
+  } catch (e) {
+    status.textContent = `Reference tiles unavailable: ${e.message}`;
+  }
+}
+
+document.getElementById('runReferenceBtn').addEventListener('click', async () => {
+  if (!selectedReferenceTile) {
+    document.getElementById('sampleStatus').innerHTML = '<span class="flag">Select a reference tile first.</span>';
+    return;
+  }
+  const btn = document.getElementById('runReferenceBtn');
+  const current = document.getElementById('refCurrentFile').files[0];
+  btn.disabled = true;
+  document.getElementById('sampleStatus').textContent = 'Running live detection on reference terrain?';
+  document.getElementById('liveResult').hidden = true;
+  document.getElementById('liveResultOpen').hidden = true;
+  try {
+    let res;
+    if (current) {
+      const fd = new FormData();
+      fd.append('tile_id', selectedReferenceTile.tile_id);
+      fd.append('pre', selectedReferenceTile.pre);
+      fd.append('post_file', current);
+      res = await fetchJSON('/api/detect-reference', { method: 'POST', body: fd });
+    } else {
+      res = await fetchJSON('/api/detect-reference', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tile_id: selectedReferenceTile.tile_id, pre: selectedReferenceTile.pre, post: selectedReferenceTile.post }),
+      });
+    }
+    handleDetectionResponse(res, `Reference ${selectedReferenceTile.tile_id}`);
+  } catch (err) {
+    document.getElementById('sampleStatus').innerHTML = `<span class="flag">Detection failed:</span> ${esc(err.message)}`;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+function handleDetectionResponse(res, label) {
+  if (res.status === 'processed' && res.result_image) {
+    document.getElementById('sampleStatus').innerHTML = `<span class="ok">&#10003;</span> ${esc(label)} ? sample #${res.sample_id}: ${esc(res.note)}`;
+    const img = document.getElementById('liveResultImg');
+    img.src = res.result_image + (res.result_image.includes('?') ? '&' : '?') + 't=' + Date.now();
+    const present = Object.entries((res.result && res.result.pixel_counts) || {}).filter(([, n]) => n > 0).map(([k]) => k);
+    document.getElementById('liveResultClasses').textContent = 'Detected: ' + (present.join(', ') || 'background only');
+    document.getElementById('liveResult').hidden = false;
+    lastLiveSample = {
+      id: res.sample_id, status: res.status, result_image: res.result_image, result_json: res.result,
+      submitted_at: new Date().toISOString(), checkpoint_used: res.checkpoint_used, storage: res.storage,
+      pre_filename: res.tile_id || label, post_filename: res.mode || 'reference',
+    };
+    document.getElementById('liveResultOpen').hidden = false;
+    logEvent('data', 'SAMPLES', `Live detection #${res.sample_id} (${label}): ${present.join(', ') || 'background only'}.`);
+  } else {
+    document.getElementById('sampleStatus').innerHTML = `<span class="flag">Sample #${res.sample_id || '?'}:</span> ${esc(res.note || res.status || 'unknown')}`;
+    document.getElementById('liveResultOpen').hidden = true;
+    logEvent('warn', 'SAMPLES', `Detection queued/failed: ${res.note || res.status || 'unknown'}.`);
+  }
+  loadSamples();
+}
+
 /* ---------------- Samples tab ---------------- */
 const SAMPLE_CLASS_COLORS = { background: '#8fa7bf', building: '#ff6b81', road: '#43e3d2', flooded: '#ffb35c' };
 let samplesData = [];
@@ -1521,7 +1713,7 @@ function sampleCard(r) {
         : `<div class="sample-card-placeholder">${r.status === 'failed' ? 'inference failed' : 'no image yet'}</div>`}
       <div class="sample-card-meta">
         <span class="pill status-${esc(r.status)}">${esc(r.status)}</span>
-        <span class="sample-card-date">#${r.id} &middot; ${utcStamp(r.submitted_at)}</span>
+        <span class="sample-card-date">#${r.id} &middot; ${r.source_kind === 'reference' ? 'reference' : 'upload'} &middot; ${utcStamp(r.submitted_at)}</span>
       </div>
       <div class="sample-card-result">${collapsed ? '<span class="flag">&#9888; background only &mdash; possible collapse</span>' : sampleResultSummary(r)}</div>
       <div class="sample-card-chips">${countChips(r)}</div>
@@ -1569,6 +1761,7 @@ function openSampleDialog(r) {
       ${cell('Storage', esc(r.storage))}
       ${cell('Status', esc(r.status))}
       ${cell('Submitted by', esc(r.submitted_by) || '&mdash;')}
+      ${cell('Source', esc(r.source_kind || (String(r.pre_filename||'').startsWith('dataset:') ? 'reference' : 'upload')))}
       ${cell('Checkpoint', esc(r.checkpoint_used) || '&mdash;')}
       ${cell('Pre-event file', esc(r.pre_filename) || '&mdash;')}
       ${cell('Post-event file', esc(r.post_filename) || '&mdash;')}
@@ -1645,31 +1838,8 @@ document.getElementById('sampleForm').addEventListener('submit', async (e) => {
   document.getElementById('liveResult').hidden = true;
   try {
     const res = await fetchJSON('/api/samples', { method: 'POST', body: fd });
-    if (res.status === 'processed' && res.result_image) {
-      document.getElementById('sampleStatus').innerHTML = `<span class="ok">&#10003;</span> Sample #${res.sample_id}: ${esc(res.note)}`;
-      const img = document.getElementById('liveResultImg');
-      img.src = res.result_image + '?t=' + Date.now();
-      const present = Object.entries(res.result.pixel_counts || {}).filter(([, n]) => n > 0).map(([k]) => k);
-      document.getElementById('liveResultClasses').textContent = 'Detected: ' + (present.join(', ') || 'background only');
-      document.getElementById('liveResult').hidden = false;
-      lastLiveSample = {
-        id: res.sample_id,
-        status: res.status,
-        result_image: res.result_image,
-        result_json: res.result,
-        submitted_at: new Date().toISOString(),
-        checkpoint_used: res.checkpoint_used,
-        storage: res.storage,
-      };
-      document.getElementById('liveResultOpen').hidden = false;
-      logEvent('data', 'SAMPLES', `Live detection #${res.sample_id}: ${present.join(', ') || 'background only'}.`);
-    } else {
-      document.getElementById('sampleStatus').innerHTML = `<span class="flag">Sample #${res.sample_id}:</span> ${esc(res.note)}`;
-      document.getElementById('liveResultOpen').hidden = true;
-      logEvent('warn', 'SAMPLES', `Sample #${res.sample_id} queued: ${res.note || res.status}.`);
-    }
+    handleDetectionResponse(res, 'Upload');
     e.target.reset();
-    loadSamples();
   } catch (err) {
     document.getElementById('sampleStatus').innerHTML = `<span class="flag">Upload failed:</span> ${esc(err.message)}`;
   } finally {
@@ -1689,15 +1859,15 @@ async function loadConfig() {
     const cfg = await fetchJSON('/api/config');
     const note = document.getElementById('uploadsDisabledNote');
     if (!cfg.uploads_enabled) {
-      document.getElementById('sampleForm').hidden = true;
       note.hidden = false;
-      note.innerHTML = "Uploads aren't available on this deployment (no object storage configured). " +
-        'Connect a Vercel Blob store, or run the dashboard locally to submit new samples.';
-    } else if (!cfg.inference_enabled) {
+      note.innerHTML = "File uploads aren't available on this deployment (no object storage configured). Reference-tile detection still works when local dataset files are present on this machine.";
+      const up = document.getElementById('sampleForm');
+      if (up) up.querySelectorAll('input,button').forEach(el => { if (el.type !== 'button') el.disabled = true; });
+    }
+    if (!cfg.inference_enabled) {
       note.hidden = false;
-      note.innerHTML = `Uploads are stored in <b>${esc(cfg.storage)}</b> storage and processed by ` +
-        '<code>python dashboard/process_samples.py</code> on the training machine &mdash; ' +
-        'the deployed function has no PyTorch/checkpoint, so inference is queued rather than run here.';
+      note.innerHTML = `Live inference is not available on this deployment (storage: <b>${esc(cfg.storage)}</b>). Use a local machine with a checkpoint, or run <code>python dashboard/process_samples.py</code>.`;
+      const rb = document.getElementById('runReferenceBtn'); if (rb) rb.disabled = true;
     }
     if (!cfg.test_status_enabled) {
       document.getElementById('runTestsBtn').disabled = true;
@@ -1813,6 +1983,7 @@ refreshStatus();
 loadRuns();
 loadDataset();
 loadSamples();
+loadReferenceTiles();
 </script>
 </body>
 </html>

@@ -37,7 +37,7 @@ from pathlib import Path
 
 import psycopg2
 import psycopg2.extras
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -45,6 +45,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 IS_VERCEL = bool(os.environ.get("VERCEL"))
 SAMPLES_DIR = Path("/tmp/sample_uploads") if IS_VERCEL else BASE_DIR / "dashboard" / "sample_uploads"
 SAMPLES_DIR.mkdir(parents=True, exist_ok=True)
+DATASET_DIR = BASE_DIR / "real_sn8_dataset"
+
 
 app = FastAPI(title="Dual-Axis GeoFormer Dashboard")
 
@@ -263,19 +265,12 @@ def run_epochs(run_id: int):
 
 @app.get("/api/stats/best")
 def best_stats():
-    """The best F1 any epoch of any run ever reached, per class -- one
-    small indexed query per class instead of the dashboard's old approach
-    (fetch every run's full epoch history to compute this client-side,
-    an N+1 pattern that got slower every time a new run was added).
+    """Best F1 any epoch reached per class.
 
-    BUG THIS FIXES (found by actually reading this endpoint's own output,
-    not assumed correct because the query looked right): the first version
-    had no WHERE on training_runs.metric_trustworthy, so it surfaced
-    "building F1 0.999" from training_log_finetune256.csv -- a run logged
-    BEFORE ConfusionAccumulator (see MANUAL.md S12.3), whose F1 numbers
-    are a per-batch-averaging artifact, not real detection. Presenting
-    that as this project's best real result would be exactly the kind of
-    false positive the whole project exists to catch.
+    Prefers trustworthy (ConfusionAccumulator) runs. If no trustworthy run
+    exists for a class, falls back to the best available value but marks it
+    as legacy/untrusted so the UI can show real data without pretending it
+    is a validated benchmark result.
     """
     conn = get_conn()
     try:
@@ -284,14 +279,20 @@ def best_stats():
         for cls in ("building", "road", "flooded"):
             cur.execute(
                 f"""
-                SELECT e.epoch, e.f1_{cls} AS f1, r.run_name
+                SELECT e.epoch, e.f1_{cls} AS f1, r.run_name, r.metric_trustworthy
                 FROM epoch_logs e JOIN training_runs r ON r.id = e.run_id
-                WHERE e.f1_{cls} IS NOT NULL AND r.metric_trustworthy
-                ORDER BY e.f1_{cls} DESC LIMIT 1
+                WHERE e.f1_{cls} IS NOT NULL
+                ORDER BY r.metric_trustworthy DESC, e.f1_{cls} DESC
+                LIMIT 1
                 """
             )
             row = cur.fetchone()
-            result[cls] = dict(row) if row else None
+            if row:
+                d = dict(row)
+                d["trustworthy"] = bool(d.pop("metric_trustworthy"))
+                result[cls] = d
+            else:
+                result[cls] = None
         return JSONResponse(result)
     finally:
         conn.close()
@@ -612,6 +613,8 @@ def list_samples():
             # already directly renderable by <img src>.
             if row.get("result_image") and not str(row["result_image"]).startswith(("http://", "https://")):
                 row["result_image"] = f"/uploads/{Path(row['result_image']).name}"
+            # Reference-tile detections store dataset-relative source paths.
+            row["source_kind"] = "reference" if str(row.get("pre_filename", "")).startswith("dataset:") else "upload"
             rows.append(row)
         return JSONResponse(rows)
     finally:
@@ -644,5 +647,242 @@ def list_artifacts():
     finally:
         conn.close()
 
+
+def _dataset_roots() -> list[Path]:
+    roots = []
+    for name in ("real_sn8_dataset_full", "real_sn8_dataset"):
+        p = BASE_DIR / name
+        if p.is_dir():
+            roots.append(p)
+    return roots
+
+
+def _load_reference_index() -> tuple[Path | None, list[dict]]:
+    for root in _dataset_roots():
+        index_path = root / "index.json"
+        if not index_path.exists():
+            continue
+        try:
+            data = json.loads(index_path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if isinstance(data, list):
+            return root, data
+    return None, []
+
+
+def _safe_dataset_file(root: Path, rel: str) -> Path:
+    # Only allow files that resolve inside the selected dataset root.
+    candidate = (root / rel).resolve()
+    root_resolved = root.resolve()
+    if not str(candidate).startswith(str(root_resolved) + os.sep) and candidate != root_resolved:
+        raise HTTPException(400, "Invalid dataset path")
+    if not candidate.is_file():
+        raise HTTPException(404, f"Dataset file not found: {rel}")
+    return candidate
+
+
+@app.get("/api/reference-tiles")
+def reference_tiles(limit: int = 200, aoi: str | None = None):
+    """List reference terrain tiles available for one-click detection.
+
+    Reads the local SpaceNet-8 index (real_sn8_dataset_full first, then
+    real_sn8_dataset). Returns preview URLs served by /api/reference-image.
+    This is local-machine oriented; on a deployment without the dataset files
+    it returns an empty list with a reason instead of failing.
+    """
+    root, entries = _load_reference_index()
+    if root is None:
+        return JSONResponse({
+            "tiles": [],
+            "source": None,
+            "reason": "No local dataset index found. Run `python prepare_real_data.py` to download reference tiles.",
+        })
+
+    tiles = []
+    for entry in entries:
+        tile_aoi = entry.get("aoi") or "unknown"
+        if aoi and tile_aoi != aoi:
+            continue
+        pre_rel = entry.get("pre")
+        post_rel = entry.get("post")
+        if not pre_rel or not post_rel:
+            continue
+        pre_path = (root / pre_rel)
+        post_path = (root / post_rel)
+        if not pre_path.exists() or not post_path.exists():
+            continue
+        counts = entry.get("class_pixel_counts") or {}
+        tiles.append({
+            "tile_id": entry.get("tile_id") or Path(pre_rel).stem,
+            "aoi": tile_aoi,
+            "pre": pre_rel,
+            "post": post_rel,
+            "pre_url": f"/api/reference-image?path={pre_rel}",
+            "post_url": f"/api/reference-image?path={post_rel}",
+            "n_flooded_features": entry.get("n_flooded_features"),
+            "class_pixel_counts": counts,
+            "has_flooded_pixels": int(counts.get("3", 0) or 0) > 0,
+        })
+    tiles.sort(key=lambda t: (t["aoi"], t["tile_id"]))
+    total = len(tiles)
+    tiles = tiles[: max(1, min(limit, 500))]
+    return JSONResponse({
+        "tiles": tiles,
+        "total": total,
+        "source": root.name,
+        "aois": sorted({t["aoi"] for t in tiles}),
+    })
+
+
+@app.get("/api/reference-image")
+def reference_image(path: str):
+    """Serve a dataset image for the reference selector preview.
+
+    The path must be a relative file inside a known local dataset root.
+    """
+    root, _ = _load_reference_index()
+    # Allow either root; try both so previews work even if index came from one.
+    roots = _dataset_roots() or ([root] if root else [])
+    for candidate_root in roots:
+        candidate = (candidate_root / path).resolve()
+        root_resolved = candidate_root.resolve()
+        if str(candidate).startswith(str(root_resolved) + os.sep) and candidate.is_file():
+            from fastapi.responses import FileResponse
+
+            return FileResponse(candidate)
+    raise HTTPException(404, "Reference image not found")
+
+
+@app.post("/api/detect-reference")
+async def detect_reference(request: Request):
+    """Run live detection on a selected reference terrain tile.
+
+    Accepts JSON for dataset pre+post selection, or multipart form for
+    "reference pre + current image" (pre path from dataset, post uploaded).
+    Stores the result as a normal sample record so it appears in history.
+    """
+    content_type = (request.headers.get("content-type") or "").lower()
+    uploaded_post_bytes = None
+    uploaded_post_name = None
+
+    if "multipart/form-data" in content_type:
+        form = await request.form()
+        tile_id = form.get("tile_id")
+        pre_rel = form.get("pre")
+        post_rel = form.get("post")
+        post_file = form.get("post_file")
+        if post_file is not None and hasattr(post_file, "read"):
+            uploaded_post_bytes = await post_file.read()
+            uploaded_post_name = getattr(post_file, "filename", None) or "current.png"
+    else:
+        payload = await request.json()
+        tile_id = (payload or {}).get("tile_id")
+        pre_rel = (payload or {}).get("pre")
+        post_rel = (payload or {}).get("post")
+
+    if not pre_rel:
+        raise HTTPException(400, "pre dataset path is required")
+    if not post_rel and not uploaded_post_bytes:
+        raise HTTPException(400, "Select a dataset post image or upload a current-condition image")
+
+    root, entries = _load_reference_index()
+    if root is None:
+        raise HTTPException(404, "No local dataset index found. Run prepare_real_data.py first.")
+
+    pre_path = _safe_dataset_file(root, pre_rel)
+    post_ref = None
+    tmp_dir = None
+    try:
+        if uploaded_post_bytes:
+            safe_name = f"{uuid.uuid4().hex[:12]}_current_{_safe_upload_filename(uploaded_post_name)}"
+            if backend == "blob":
+                from db import storage
+                post_ref = storage.upload_bytes(uploaded_post_bytes, f"samples/{safe_name}", content_type="application/octet-stream")
+                tmp_dir = tempfile.TemporaryDirectory()
+                post_path = Path(tmp_dir.name) / safe_name
+                post_path.write_bytes(uploaded_post_bytes)
+            else:
+                post_path_store = SAMPLES_DIR / safe_name
+                post_path_store.write_bytes(uploaded_post_bytes)
+                post_path = post_path_store
+                post_ref = str(post_path_store.relative_to(BASE_DIR))
+        else:
+            post_path = _safe_dataset_file(root, post_rel)
+            post_ref = f"dataset:{root.name}/{post_rel}"
+
+        backend = _storage_backend()
+        meta = next((e for e in entries if e.get("pre") == pre_rel and (post_rel is None or e.get("post") == post_rel)), None)
+        tile_id = tile_id or (meta or {}).get("tile_id") or Path(pre_rel).stem
+        aoi = (meta or {}).get("aoi")
+        status, checkpoint_used, result_json, result_image, error_message = "pending", None, None, None, None
+
+        if _inference_enabled():
+            try:
+                from dashboard.inference import run_inference, CHECKPOINT_PATH  # noqa: PLC0415
+
+                result_json, png_bytes = run_inference(pre_path, post_path, CHECKPOINT_PATH)
+                overlay_name = f"ref_{_safe_upload_filename(str(tile_id))}_{uuid.uuid4().hex[:8]}_overlay.png"
+                if backend == "blob":
+                    from db import storage  # noqa: PLC0415
+
+                    result_image = storage.upload_bytes(png_bytes, f"samples/{overlay_name}", content_type="image/png")
+                else:
+                    overlay_path = SAMPLES_DIR / overlay_name
+                    overlay_path.write_bytes(png_bytes)
+                    result_image = str(overlay_path.relative_to(BASE_DIR))
+                status = "processed"
+                checkpoint_used = str(CHECKPOINT_PATH)
+            except FileNotFoundError:
+                error_message = f"No checkpoint at {_checkpoint_path()} yet"
+            except Exception as e:  # noqa: BLE001
+                error_message = str(e)
+        else:
+            error_message = (
+                "Live inference isn't available here. "
+                "Run the dashboard locally with a checkpoint, or process samples on the training machine."
+            )
+
+        pre_ref = f"dataset:{root.name}/{pre_rel}"
+        submitted_by = f"reference:{tile_id}" + (":current-upload" if uploaded_post_bytes else "")
+        conn = get_conn()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                INSERT INTO samples (pre_filename, post_filename, storage, status, checkpoint_used,
+                                      result_json, result_image, error_message, processed_at, submitted_by)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s,
+                        CASE WHEN %s = 'processed' THEN now() ELSE NULL END,
+                        %s)
+                RETURNING id
+                """,
+                (pre_ref, post_ref, backend, status, checkpoint_used,
+                 json.dumps(result_json) if result_json else None, result_image,
+                 error_message, status, submitted_by),
+            )
+            sample_id = cur.fetchone()[0]
+            conn.commit()
+        finally:
+            conn.close()
+
+        note = "Live detection complete." if status == "processed" else (error_message or "Detection queued.")
+        return JSONResponse({
+            "sample_id": sample_id,
+            "tile_id": tile_id,
+            "aoi": aoi,
+            "status": status,
+            "storage": backend,
+            "result": result_json,
+            "result_image": result_image if (result_image or "").startswith("http") else (
+                f"/uploads/{Path(result_image).name}" if result_image else None
+            ),
+            "note": note,
+            "checkpoint_used": checkpoint_used,
+            "mode": "reference+current-upload" if uploaded_post_bytes else "reference-pair",
+        })
+    finally:
+        if tmp_dir is not None:
+            tmp_dir.cleanup()
 
 app.mount("/uploads", StaticFiles(directory=str(SAMPLES_DIR)), name="uploads")
