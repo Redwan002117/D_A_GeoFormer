@@ -895,6 +895,7 @@ DOC_CATALOG = [
     {"path": "docs/INSTALL.md", "title": "Install & Setup", "category": "Getting started", "description": "Installation details and environment setup."},
     {"path": "docs/TRAINING_COMPUTE.md", "title": "Training Compute", "category": "Training & compute", "description": "Why training runs on GPU/CPU machines, not Vercel; recommended runtimes."},
     {"path": "docs/COLAB_CLI.md", "title": "Google Colab CLI", "category": "Training & compute", "description": "Provision a Colab GPU runtime with the official Colab CLI and sync artifacts back."},
+    {"path": "docs/GPU_TRAINING_GUIDE.md", "title": "GPU Training Guide", "category": "Training & compute", "description": "How to connect a local/Colab/remote NVIDIA GPU, configure env sync, run training, and verify dashboard updates."},
     {"path": "docs/FLOOD_DETECTION_SPEC.md", "title": "Flood Detection Spec", "category": "Training & compute", "description": "Target feature-detection/flood-impact workflow and how this repo maps to it."},
     {"path": "docs/RESEARCH_NOTES.md", "title": "Research Notes", "category": "Training & compute", "description": "Model and experiment notes."},
     {"path": "docs/VERCEL_DEPLOYMENT.md", "title": "Vercel Deployment", "category": "Deployment & operations", "description": "How the dashboard is deployed on Vercel and its serving-only limits."},
