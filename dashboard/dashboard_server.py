@@ -33,6 +33,8 @@ import re
 import sys
 import tempfile
 import uuid
+import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 import psycopg2
@@ -885,4 +887,194 @@ async def detect_reference(request: Request):
         if tmp_dir is not None:
             tmp_dir.cleanup()
 
+
+DOC_CATALOG = [
+    {"path": "README.md", "title": "Project Overview", "category": "Getting started", "description": "What GeoFormer does, quick setup, one-command worker, and local dashboard run."},
+    {"path": "docs/USER_GUIDE.md", "title": "User Guide", "category": "Getting started", "description": "Step-by-step guide for using the project and dashboard."},
+    {"path": "docs/NON_TECHNICAL_GUIDE.md", "title": "Non-Technical Guide", "category": "Getting started", "description": "Plain-language explanation of the system and workflow."},
+    {"path": "docs/INSTALL.md", "title": "Install & Setup", "category": "Getting started", "description": "Installation details and environment setup."},
+    {"path": "docs/TRAINING_COMPUTE.md", "title": "Training Compute", "category": "Training & compute", "description": "Why training runs on GPU/CPU machines, not Vercel; recommended runtimes."},
+    {"path": "docs/COLAB_CLI.md", "title": "Google Colab CLI", "category": "Training & compute", "description": "Provision a Colab GPU runtime with the official Colab CLI and sync artifacts back."},
+    {"path": "docs/FLOOD_DETECTION_SPEC.md", "title": "Flood Detection Spec", "category": "Training & compute", "description": "Target feature-detection/flood-impact workflow and how this repo maps to it."},
+    {"path": "docs/RESEARCH_NOTES.md", "title": "Research Notes", "category": "Training & compute", "description": "Model and experiment notes."},
+    {"path": "docs/VERCEL_DEPLOYMENT.md", "title": "Vercel Deployment", "category": "Deployment & operations", "description": "How the dashboard is deployed on Vercel and its serving-only limits."},
+    {"path": "docs/DEPLOYMENT.md", "title": "Deployment", "category": "Deployment & operations", "description": "General deployment notes."},
+    {"path": "docs/RESOURCES.md", "title": "Resources", "category": "Deployment & operations", "description": "External resources and operational references."},
+    {"path": "docs/PACKAGE_AND_FILE_REFERENCE.md", "title": "Package & File Reference", "category": "Reference", "description": "What the main files and packages do."},
+    {"path": "docs/EXTERNAL_DATA_PLAN.md", "title": "External Data Plan", "category": "Reference", "description": "Dataset/data-source plan."},
+    {"path": "docs/MANUAL.md", "title": "Manual", "category": "Reference", "description": "Detailed project manual."},
+    {"path": "docs/PROJECT_HISTORY.md", "title": "Project History", "category": "Project history", "description": "Project evolution and milestones."},
+    {"path": "docs/DEVELOPMENT_PROVENANCE.md", "title": "Development Provenance", "category": "Project history", "description": "Development provenance and authorship notes."},
+]
+
+
+def _allowed_doc_paths() -> dict[str, dict]:
+    allowed = {item["path"]: item for item in DOC_CATALOG}
+    docs_dir = BASE_DIR / "docs"
+    if docs_dir.is_dir():
+        for p in sorted(docs_dir.glob("*.md")):
+            rel = f"docs/{p.name}"
+            if rel not in allowed:
+                allowed[rel] = {"path": rel, "title": p.stem.replace("_", " ").replace("-", " ").title(), "category": "Other docs", "description": "Documentation file."}
+    if (BASE_DIR / "README.md").exists() and "README.md" not in allowed:
+        allowed["README.md"] = {"path": "README.md", "title": "README", "category": "Getting started", "description": "Project overview."}
+    return allowed
+
+
+@app.get("/api/docs")
+def list_docs():
+    """List available project documentation for the dashboard Docs page."""
+    allowed = _allowed_doc_paths()
+    items = []
+    for item in allowed.values():
+        fp = BASE_DIR / item["path"]
+        items.append({**item, "exists": fp.exists(), "size_bytes": fp.stat().st_size if fp.exists() else None})
+    order = {item["path"]: i for i, item in enumerate(DOC_CATALOG)}
+    items.sort(key=lambda x: (order.get(x["path"], 10_000), x["category"], x["title"]))
+    return JSONResponse({"docs": items})
+
+
+@app.get("/api/docs/content")
+def get_doc_content(path: str):
+    """Return markdown content for an allowed documentation file."""
+    allowed = _allowed_doc_paths()
+    item = allowed.get(path)
+    if not item:
+        raise HTTPException(404, "Documentation not found")
+    fp = (BASE_DIR / path).resolve()
+    base = BASE_DIR.resolve()
+    if not (str(fp).startswith(str(base) + os.sep) or fp == base):
+        raise HTTPException(400, "Invalid documentation path")
+    if not fp.exists() or not fp.is_file():
+        raise HTTPException(404, "Documentation file is missing from this deployment")
+    text = fp.read_text(encoding="utf-8", errors="replace")
+    max_chars = 250_000
+    truncated = len(text) > max_chars
+    if truncated:
+        text = text[:max_chars] + "\n\n\n[Truncated for dashboard display. Open the file in the repo for the full document.]"
+    return JSONResponse({**item, "content": text, "truncated": truncated})
+
+
+def _training_command(preset: str) -> str:
+    preset = (preset or "gpu").strip().lower()
+    if preset not in {"gpu", "local", "smoke"}:
+        preset = "gpu"
+    if os.name == "nt":
+        return f".\\.venv\\Scripts\\geoformer.cmd up --preset {preset}"
+    return f"./scripts/bootstrap.sh && geoformer up --preset {preset}"
+
+
+@app.get("/api/training/options")
+def training_options():
+    """Training controls for the dashboard.
+
+    Vercel cannot run full PyTorch training. This endpoint returns real
+    commands/instructions and whether an external dispatch webhook is configured.
+    """
+    return JSONResponse({
+        "can_run_on_vercel": False,
+        "reason": "Vercel serves this dashboard only. Full training needs a GPU/CPU machine with PyTorch, the dataset, and time to run epochs.",
+        "dispatch_configured": bool(os.environ.get("TRAINING_DISPATCH_WEBHOOK_URL")),
+        "worker_repo": os.environ.get("GITHUB_REPOSITORY") or "NotEmoliaN/D_A_GeoFormer",
+        "default_preset": "gpu",
+        "presets": [
+            {"id": "smoke", "label": "Smoke test", "description": "Synthetic 1-epoch check (no DB/uploads) to verify the pipeline."},
+            {"id": "local", "label": "Local CPU", "description": "Small CPU run (128px) for local debugging."},
+            {"id": "gpu", "label": "GPU / Colab", "description": "Recommended real training preset (256px, AMP, artifact sync)."},
+        ],
+        "commands": {
+            "windows": {
+                "setup": ".\\scripts\\bootstrap.ps1",
+                "smoke": ".\\.venv\\Scripts\\geoformer.cmd up --preset smoke",
+                "local": ".\\.venv\\Scripts\\geoformer.cmd up --preset local",
+                "gpu": ".\\.venv\\Scripts\\geoformer.cmd up --preset gpu",
+            },
+            "linux": {
+                "setup": "./scripts/bootstrap.sh",
+                "smoke": "./.venv/bin/geoformer up --preset smoke",
+                "local": "./.venv/bin/geoformer up --preset local",
+                "gpu": "geoformer up --preset gpu",
+            },
+            "manual": {
+                "train": "python train.py --data-dir real_sn8_dataset_full --image-size 256 --batch-size 16 --grad-accum 2 --amp --epochs 200 --lr 5e-4 --tversky-alpha 0.15 --tversky-beta 0.85 --oversample-rare-classes --class-weights \"1,2,2,4\" --checkpoint-metric min_f1 --augment --freeze-backbone-epochs 3 --separate-flood-head --pretrained-backbone efficientnet_b0 --upload-artifacts",
+                "sync": "python db/sync_artifacts.py --run-name <run_name> --checkpoint checkpoints/best.pt --csv training_log.csv",
+                "process_samples": "python dashboard/process_samples.py",
+            },
+        },
+    })
+
+
+@app.post("/api/training/dispatch")
+async def dispatch_training(request: Request):
+    """Request training on an external worker.
+
+    Vercel cannot execute training itself. If TRAINING_DISPATCH_WEBHOOK_URL is
+    configured, this forwards a JSON payload to that worker (e.g. GitHub Actions
+    workflow_dispatch relay, VM runner, or queue). Otherwise returns manual instructions.
+    """
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+    preset = str((payload or {}).get("preset") or "gpu").lower().strip()
+    if preset not in {"gpu", "local", "smoke"}:
+        preset = "gpu"
+    note = str((payload or {}).get("note") or "")[:500]
+
+    command = _training_command(preset)
+    webhook = os.environ.get("TRAINING_DISPATCH_WEBHOOK_URL")
+    if not webhook:
+        return JSONResponse({
+            "ok": False,
+            "mode": "manual",
+            "can_run_on_vercel": False,
+            "message": "Training cannot run on Vercel. No external training worker webhook is configured, so run the command on a GPU/CPU machine.",
+            "preset": preset,
+            "command": command,
+            "next_steps": [
+                "Run the command on a local/GPU machine (or Colab) with DATABASE_URL and BLOB_READ_WRITE_TOKEN set.",
+                "After training finishes, artifacts/logs sync to Neon + Blob and the dashboard will show the new run.",
+                "To enable one-click dispatch from this button, set TRAINING_DISPATCH_WEBHOOK_URL in the Vercel project environment to a trusted worker endpoint.",
+            ],
+        }, status_code=200)
+
+    body = json.dumps({
+        "source": "geoformer-dashboard",
+        "preset": preset,
+        "note": note,
+        "requested_at": datetime.now(timezone.utc).isoformat(),
+        "repo": os.environ.get("GITHUB_REPOSITORY") or "NotEmoliaN/D_A_GeoFormer",
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        webhook,
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "geoformer-dashboard/1.0",
+            **({"Authorization": f"Bearer {os.environ['TRAINING_DISPATCH_TOKEN']}"} if os.environ.get("TRAINING_DISPATCH_TOKEN") else {}),
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            resp_body = resp.read(2048).decode("utf-8", errors="replace")
+            return JSONResponse({
+                "ok": 200 <= resp.status < 300,
+                "mode": "dispatch",
+                "preset": preset,
+                "status_code": resp.status,
+                "message": "Training dispatch request sent to the configured worker.",
+                "worker_response_preview": resp_body[:500],
+            })
+    except Exception as e:
+        return JSONResponse({
+            "ok": False,
+            "mode": "dispatch",
+            "preset": preset,
+            "message": f"Dispatch webhook call failed: {e}",
+            "command": command,
+        }, status_code=502)
+
+
 app.mount("/uploads", StaticFiles(directory=str(SAMPLES_DIR)), name="uploads")
+
