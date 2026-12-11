@@ -351,12 +351,36 @@ class SiameseMaxViTEncoder(nn.Module):
     def forward(self, x: torch.Tensor):
         feats, saliencies = [], []
         if self.pretrained_backbone_name:
+            # timm MaxViT-Base requires input H,W divisible by 7 (its internal
+            # window size). Resize to 224x224 for the backbone, then interpolate
+            # backbone feature maps back to the stride-aligned sizes the
+            # MaxViTBlock stages and decoder skip-connections expect.
+            h_in, w_in = x.shape[-2:]
+            if (h_in, w_in) != (224, 224):
+                x_backbone = F.interpolate(
+                    x, size=(224, 224), mode="bilinear", align_corners=False
+                )
+            else:
+                x_backbone = x
             if self._backbone_frozen:
                 with torch.no_grad():
-                    backbone_feats = self.backbone(x)
+                    backbone_feats = self.backbone(x_backbone)
             else:
-                backbone_feats = self.backbone(x)
-            for proj, bf, stage in zip(self.projections, backbone_feats, self.stages):
+                backbone_feats = self.backbone(x_backbone)
+            # Expected stride-aligned sizes for decoder skip connections:
+            # stage i output = (H/2^(i+2), W/2^(i+2)) for i in 0..3
+            expected_sizes = [
+                (h_in // 4, w_in // 4),   # stage 0
+                (h_in // 8, w_in // 8),   # stage 1
+                (h_in // 16, w_in // 16), # stage 2
+                (h_in // 32, w_in // 32), # stage 3
+            ]
+            for proj, bf, stage, exp_size in zip(
+                self.projections, backbone_feats, self.stages, expected_sizes
+            ):
+                bf = F.interpolate(
+                    bf, size=exp_size, mode="bilinear", align_corners=False
+                )
                 f, sal = stage(proj(bf))
                 feats.append(f)
                 saliencies.append(sal)
