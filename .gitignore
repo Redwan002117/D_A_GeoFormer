@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 *.egg-info/
 .venv/
+.venv312/
 .DS_Store
 .pytest_cache/
 

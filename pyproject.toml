@@ -18,4 +18,4 @@ dependencies = []
 geoformer = "geoformer.cli:main"
 
 [tool.setuptools]
-packages = ["geoformer"]
+packages = ["geoformer", "db"]
