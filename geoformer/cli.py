@@ -629,7 +629,28 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action="store_true", help="continue even when doctor reports failures")
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(func=cmd_up)
+
+    p = sub.add_parser("worker", help="run local dashboard-driven training worker")
+    p.add_argument("--mode", choices=["webhook", "poll"], default="webhook",
+                   help="webhook: receive dashboard POSTs; poll: poll dashboard for tasks")
+    p.add_argument("--host", default="0.0.0.0", help="bind host")
+    p.add_argument("--port", type=int, default=8765, help="bind port")
+    p.add_argument("--interval", type=float, default=30.0,
+                   help="poll interval seconds (poll mode only)")
+    p.set_defaults(func=cmd_worker)
     return parser
+
+
+def cmd_worker(args: argparse.Namespace, extra: list[str]) -> int:
+    from geoformer.worker import main as worker_main
+    import sys as _sys
+
+    # Map CLI args to env vars for the worker module
+    os.environ["GEOFORMER_WORKER_MODE"] = args.mode
+    os.environ["GEOFORMER_WORKER_HOST"] = args.host
+    os.environ["GEOFORMER_WORKER_PORT"] = str(args.port)
+    os.environ["GEOFORMER_POLL_INTERVAL"] = str(args.interval)
+    return worker_main()
 
 
 def main(argv: list[str] | None = None) -> int:

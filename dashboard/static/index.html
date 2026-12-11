@@ -2025,6 +2025,20 @@ async function loadTrainingOptions() {
     const mode = document.getElementById('trainDispatchMode');
     if (mode) mode.textContent = 'Could not load training options.';
   }
+  // Worker status
+  try {
+    const ws = await fetchJSON('/api/worker/status');
+    const mode = document.getElementById('trainDispatchMode');
+    if (ws.online) {
+      const w = ws.worker || {};
+      const cuda = w.cuda ? ' <span class="ok">CUDA OK</span>' : ' <span class="flag">CPU only</span>';
+      if (mode) mode.innerHTML += ` | <span class="ok">Worker online</span> (${w.jobs} jobs, ${w.python.split('\\').pop()})${cuda}`;
+    } else {
+      if (mode) mode.innerHTML += ` | <span class="flag">Worker offline</span> — ${ws.reason}`;
+    }
+  } catch (e) {
+    // non-fatal
+  }
 }
 
 function setTrainStatus(text, cls) {

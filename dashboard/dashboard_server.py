@@ -1077,5 +1077,34 @@ async def dispatch_training(request: Request):
         }, status_code=502)
 
 
+@app.get("/api/worker/status")
+async def worker_status():
+    """Check if the local training worker is reachable.
+
+    The dashboard polls this to show "worker online / offline" in the
+    Training tab. Requires WORKER_PUBLIC_URL to be set in Vercel env
+    (e.g. https://abcd1234.ngrok.io — the public URL of the local worker).
+    """
+    worker_url = os.environ.get("WORKER_PUBLIC_URL")
+    if not worker_url:
+        return JSONResponse({
+            "online": False,
+            "reason": "WORKER_PUBLIC_URL not set in Vercel project env. "
+                      "Start the worker locally (geoformer worker), expose it "
+                      "(ngrok http 8765), then set WORKER_PUBLIC_URL.",
+        })
+    import urllib.request
+    try:
+        req = urllib.request.Request(f"{worker_url.rstrip('/')}/health")
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode())
+        return {"online": True, "worker": data}
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({
+            "online": False,
+            "reason": f"could not reach worker at {worker_url}: {e}",
+        }, status_code=502)
+
+
 app.mount("/uploads", StaticFiles(directory=str(SAMPLES_DIR)), name="uploads")
 
