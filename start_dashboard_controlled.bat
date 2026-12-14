@@ -28,7 +28,19 @@ if not exist "D:\Thesis\D_A_GeoFormer\cloudflared.exe" (
 )
 
 echo [1/3] Checking environment...
-set GEOFORMER_WORKER_TOKEN=***REMOVED***
+REM Secrets live in .env.worker (git-ignored by the .env* rule), never in this file.
+REM Copy .env.worker.example to .env.worker and fill it in.
+if not exist "%~dp0.env.worker" (
+    echo ERROR: .env.worker not found. Copy .env.worker.example and fill in GEOFORMER_WORKER_TOKEN.
+    pause
+    exit /b 1
+)
+for /f "usebackq eol=# tokens=1,* delims==" %%A in ("%~dp0.env.worker") do set "%%A=%%B"
+if "%GEOFORMER_WORKER_TOKEN%"=="" (
+    echo ERROR: GEOFORMER_WORKER_TOKEN is empty in .env.worker.
+    pause
+    exit /b 1
+)
 set GEOFORMER_PYTHON=D:\Thesis\D_A_GeoFormer\.venv312\Scripts\python.exe
 set DASHBOARD_URL=https://geoformer.vercel.app
 echo   GEOFORMER_WORKER_TOKEN: set
@@ -59,10 +71,10 @@ echo 2. Get the Cloudflare Tunnel URL from the cloudflared window
 echo    (look for "https://xxx.trycloudflare.com")
 echo 3. In Vercel Project Settings > Environment Variables, add:
 echo    TRAINING_DISPATCH_WEBHOOK_URL = https://xxx.trycloudflare.com/webhook/train
-echo    TRAINING_DISPATCH_TOKEN       = ***REMOVED***
+echo    TRAINING_DISPATCH_TOKEN       = (same value as GEOFORMER_WORKER_TOKEN in .env.worker)
 echo    WORKER_PUBLIC_URL             = https://xxx.trycloudflare.com
-echo    DATABASE_URL                  = postgresql://geoformer:***REMOVED***@ep-bitter-wind-am7yj2bu-pooler.c-5.us-east-1.aws.neon.tech/geoformer?channel_binding=require&sslmode=require
-echo    BLOB_READ_WRITE_TOKEN         = ***REMOVED***
+echo    DATABASE_URL                  = (your Neon pooled connection string - keep it in Vercel only)
+echo    BLOB_READ_WRITE_TOKEN         = (your Vercel Blob read-write token - keep it in Vercel only)
 echo 4. Open https://geoformer.vercel.app -> Training tab
 echo 5. Click "Start training" with your chosen preset (gpu/local/smoke)
 echo 6. Monitor jobs at http://localhost:8765/jobs

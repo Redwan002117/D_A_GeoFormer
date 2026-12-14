@@ -26,3 +26,8 @@ dashboard/sample_uploads/
 # Generated outputs (never commit)
 *.png
 flood_alerts.log
+
+# Secrets: example files only
+!.env.example
+!.env.worker.example
+cloudflared.exe
