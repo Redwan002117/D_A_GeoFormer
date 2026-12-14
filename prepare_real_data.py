@@ -282,7 +282,14 @@ def main():
         existing_ids = {e["tile_id"] for e in index}
         print(f"Appending to existing index.json -- {len(index)} tiles already present.")
 
-    s3 = boto3.client("s3", config=Config(signature_version=UNSIGNED))
+    s3 = boto3.client(
+        "s3",
+        region_name="us-east-1",
+        config=Config(
+            signature_version=UNSIGNED,
+            s3={"addressing_style": "path"},
+        ),
+    )
 
     for aoi in aois:
         for tile_id, ann_key, pre_key, post_key, n_flooded, n_features in collect_aoi_tiles(

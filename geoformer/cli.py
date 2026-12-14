@@ -30,6 +30,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+import uvicorn
+
+from geoformer.worker import app as worker_app, WORKER_PYTHON, WORKER_TOKEN
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 DASHBOARD_URL = os.environ.get("GEOFORMER_DASHBOARD_URL", "https://geoformer.vercel.app")
@@ -642,15 +646,29 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def cmd_worker(args: argparse.Namespace, extra: list[str]) -> int:
-    from geoformer.worker import main as worker_main
-    import sys as _sys
+    import uvicorn
+
+    from geoformer.worker import app, WORKER_PYTHON
 
     # Map CLI args to env vars for the worker module
     os.environ["GEOFORMER_WORKER_MODE"] = args.mode
     os.environ["GEOFORMER_WORKER_HOST"] = args.host
     os.environ["GEOFORMER_WORKER_PORT"] = str(args.port)
     os.environ["GEOFORMER_POLL_INTERVAL"] = str(args.interval)
-    return worker_main()
+
+    print(f"[worker] Starting geoformer-worker on {args.host}:{args.port} (mode={args.mode})")
+    print(f"[worker] Repo: {BASE_DIR}")
+    print(f"[worker] Python: {WORKER_PYTHON}")
+    print(f"[worker] Dashboard: {DASHBOARD_URL}")
+    if WORKER_TOKEN:
+        print(f"[worker] Token auth: enabled")
+    else:
+        print(f"[worker] Token auth: disabled (set GEOFORMER_WORKER_TOKEN to require auth)")
+    print(f"[worker] Webhook URL: http://{args.host}:{args.port}/webhook/train")
+    print()
+
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
